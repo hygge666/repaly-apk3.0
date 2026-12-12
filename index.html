@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APK 拆壳分析器 · 离线版</title>
+<style>
+:root{
+  --bg:#080d1a; --bg2:#0d1428; --panel:#121b33; --panel2:#18234a; --panel3:#1e2b55;
+  --text:#e9eefb; --muted:#8f9dbd; --dim:#5d6c90; --border:#26355e; --border2:#34457a;
+  --accent:#42e8c8; --accent2:#7c9cff; --ok:#4ade80; --warn:#fbbf24; --danger:#ff6b81;
+  --chip:rgba(124,156,255,.13); --shadow:0 18px 50px rgba(0,0,0,.45);
+}
+body.light{
+  --bg:#f2f6fc; --bg2:#e8eef9; --panel:#ffffff; --panel2:#f4f7fd; --panel3:#e9effa;
+  --text:#15213c; --muted:#5b6a88; --dim:#8794ad; --border:#dbe3f0; --border2:#c3d0e6;
+  --accent:#0f9e87; --accent2:#3766dd; --ok:#189e57; --warn:#b47500; --danger:#d92d45;
+  --chip:rgba(55,102,221,.09); --shadow:0 14px 40px rgba(31,55,100,.12);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  background:radial-gradient(1200px 600px at 12% -10%,rgba(66,232,200,.10),transparent 55%),
+             radial-gradient(900px 500px at 92% 0%,rgba(124,156,255,.14),transparent 60%),var(--bg);
+  color:var(--text);font-size:14px;line-height:1.55;transition:background .25s,color .25s;
+}
+body.light{background:linear-gradient(135deg,#f7faff,#eef3fc);color:var(--text)}
+a{color:var(--accent2);text-decoration:none}
+.wrap{max-width:1400px;margin:0 auto;padding:26px 26px 70px}
+
+/* header */
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.logo{width:52px;height:52px;border-radius:14px;background:linear-gradient(145deg,var(--accent),var(--accent2));display:grid;place-items:center;box-shadow:0 8px 30px rgba(66,232,200,.22)}
+.logo svg{width:30px;height:30px}
+h1{font-size:22px;margin:0;letter-spacing:.3px;font-weight:750}
+.subtitle{color:var(--muted);font-size:12.5px;margin-top:3px}
+.badges{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.badge{font-size:11px;padding:3px 9px;border:1px solid var(--border2);border-radius:999px;color:var(--muted);background:var(--panel)}
+.badge.g{color:var(--accent);border-color:rgba(66,232,200,.35)}
+.spacer{flex:1}
+.icon-btn{background:var(--panel);border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:9px 13px;cursor:pointer;font-size:12.5px;transition:.18s}
+.icon-btn:hover{border-color:var(--accent2);color:var(--text)}
+
+/* panels */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow)}
+.upload{padding:26px;text-align:center;position:relative;overflow:hidden}
+.upload::after{content:"";position:absolute;inset:0;background:radial-gradient(400px 140px at 50% 0%,rgba(124,156,255,.09),transparent);pointer-events:none}
+.upload.drag{border-color:var(--accent);box-shadow:0 0 0 3px rgba(66,232,200,.14)}
+.upload h2{margin:0 0 6px;font-size:17px}
+.upload p{margin:0;color:var(--muted);font-size:12.5px}
+.drop{margin:18px auto 14px;max-width:760px;border:1.5px dashed var(--border2);border-radius:14px;padding:26px 20px;background:rgba(124,156,255,.045);cursor:pointer;transition:.2s}
+.drop:hover{border-color:var(--accent);background:rgba(66,232,200,.06)}
+.drop svg{width:38px;height:38px;opacity:.75}
+.drop div{margin-top:8px;font-size:14px}
+.drop small{color:var(--dim)}
+.opts{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--muted)}
+.opts label{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.opts input{accent-color:var(--accent);width:14px;height:14px}
+.btn{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#061021;border:none;border-radius:10px;padding:10px 20px;font-size:13px;font-weight:700;cursor:pointer;transition:.18s}
+.btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--border2)}
+.btn.sm{padding:6px 11px;font-size:11.5px;border-radius:8px}
+.progress{margin-top:16px;display:none}
+.progress.on{display:block}
+.pbar{height:6px;background:var(--panel3);border-radius:99px;overflow:hidden}
+.pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .2s}
+.ptext{font-size:11.5px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between}
+
+/* result */
+#result{display:none;margin-top:22px}
+#result.on{display:block}
+.filebar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:14px}
+.filebar .fname{font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.filebar .fmeta{color:var(--muted);font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.card{padding:15px 16px;position:relative;overflow:hidden}
+.card .k{font-size:11px;color:var(--muted);letter-spacing:.4px;text-transform:uppercase}
+.card .v{font-size:21px;font-weight:750;margin-top:5px;word-break:break-all;line-height:1.3}
+.card .s{font-size:11px;color:var(--dim);margin-top:4px}
+.card.hl .v{color:var(--accent)}
+.card.warn .v{color:var(--warn)}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent2);opacity:.7}
+.card.hl::before{background:var(--accent)}
+.card.warn::before{background:var(--warn)}
+
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:16px;overflow-x:auto}
+.tab{padding:10px 16px;cursor:pointer;color:var(--muted);font-size:13px;white-space:nowrap;border-bottom:2px solid transparent;transition:.18s}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
+.tab .n{font-size:10px;background:var(--panel3);border-radius:99px;padding:1px 6px;margin-left:5px;color:var(--muted)}
+.view{display:none}
+.view.active{display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:980px){.grid2{grid-template-columns:1fr}}
+.box{padding:18px}
+.box h3{margin:0 0 14px;font-size:14px;display:flex;align-items:center;gap:8px}
+.box h3::before{content:"";width:3px;height:14px;background:var(--accent);border-radius:2px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:9px 14px;font-size:12.5px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;word-break:break-all;font-weight:600}
+.bar-row{display:grid;grid-template-columns:190px 1fr 80px;gap:10px;align-items:center;font-size:12px;margin:8px 0}
+.bar-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.bar-bg{height:8px;background:var(--panel3);border-radius:99px;overflow:hidden}
+.bar-bg i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:99px}
+.bar-row .num{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* toolbar */
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:13px}
+.input{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:9px;padding:9px 12px;font-size:12.5px;outline:none;min-width:230px}
+.input:focus{border-color:var(--accent2)}
+.chip{padding:5px 11px;border-radius:99px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);font-size:11.5px;cursor:pointer;user-select:none}
+.chip.on{border-color:var(--accent);color:var(--accent);background:rgba(66,232,200,.1)}
+select.input{min-width:auto;cursor:pointer}
+
+/* table */
+.tbl-wrap{overflow:auto;max-height:640px;border:1px solid var(--border);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:12.3px}
+th{position:sticky;top:0;background:var(--panel2);color:var(--muted);text-align:left;padding:10px 12px;font-weight:600;border-bottom:1px solid var(--border);white-space:nowrap;z-index:2}
+td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(124,156,255,.06)}
+.url-cell{max-width:520px;word-break:break-all}
+.url-cell a{color:var(--accent);font-weight:600}
+.t{display:inline-block;font-size:10px;padding:2px 7px;border-radius:5px;background:var(--chip);color:var(--accent2);margin:1px 3px 1px 0;white-space:nowrap}
+.t.orange{background:rgba(251,191,36,.12);color:var(--warn)}
+.t.red{background:rgba(255,107,129,.12);color:var(--danger)}
+.t.green{background:rgba(74,222,128,.12);color:var(--ok)}
+.src{color:var(--dim);font-size:11px;word-break:break-all;max-width:230px;display:block;margin-top:3px}
+.mini{font-size:11px;color:var(--muted)}
+.pill{display:inline-block;padding:6px 11px;border-radius:8px;background:var(--panel2);border:1px solid var(--border);margin:3px;font-size:11.5px;word-break:break-all}
+.pill.hi{border-color:rgba(255,107,129,.4);color:var(--danger)}
+.packer{padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--panel2);margin-bottom:10px}
+.packer .pn{font-weight:700;color:var(--warn)}
+.packer .pe{font-size:11.5px;color:var(--muted);margin-top:5px;word-break:break-all}
+.empty{padding:40px;text-align:center;color:var(--dim)}
+pre.json{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:16px;max-height:620px;overflow:auto;font-size:11.5px;line-height:1.5;color:var(--muted);white-space:pre-wrap;word-break:break-all}
+.footer{text-align:center;color:var(--dim);font-size:11px;margin-top:26px;line-height:1.8}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--panel3);border:1px solid var(--border2);color:var(--text);padding:10px 18px;border-radius:10px;font-size:12.5px;opacity:0;pointer-events:none;transition:.25s;z-index:99;box-shadow:var(--shadow)}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media print{body{background:#fff;color:#000}.tabs,.toolbar,.icon-btn,.btn,.upload,#toast{display:none!important}.view{display:block!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#04121f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+  <div>
+    <h1>APK 拆壳分析器 <span style="font-size:12px;color:var(--muted);font-weight:400">v1.0</span></h1>
+    <div class="subtitle">上传 APK，秒级拆解包信息 · 深度提取内嵌网站链接</div>
+    <div class="badges"><span class="badge g">● 纯离线运行</span><span class="badge g">● 文件不上传</span><span class="badge">● 零外部依赖</span><span class="badge">● 支持脱壳特征识别</span></div>
+  </div>
+  <div class="spacer"></div>
+  <button class="icon-btn" id="themeBtn">☾ 夜间</button>
+  <button class="icon-btn" id="helpBtn">? 使用说明</button>
+</header>
+
+<section class="panel upload" id="uploadPanel">
+  <h2>把 APK 拖进来，开始解析</h2>
+  <p>所有解析都在你的电脑本地完成，不会联网、不会上传任何文件</p>
+  <div class="drop" id="drop">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+    <div>点击选择 APK 文件，或拖拽到此处</div>
+    <small>支持 .apk / .zip 安装包 · 单个文件建议 &lt; 500 MB</small>
+  </div>
+  <input type="file" id="fileInput" accept=".apk,.zip,application/vnd.android.package-archive" hidden>
+  <div class="opts">
+    <label><input type="checkbox" id="optDeep" checked> 深度扫描所有文件</label>
+    <label><input type="checkbox" id="optUtf16" checked> UTF-16 编码扫描</label>
+    <label><input type="checkbox" id="optWww" checked> 识别 www. 无协议链接</label>
+    <label><input type="checkbox" id="optFilter"> 过滤开发/开源通用域名</label>
+  </div>
+  <button class="btn" id="analyzeBtn" style="margin-top:16px">开始解析</button>
+  <div class="progress" id="progress"><div class="pbar"><i id="pbar"></i></div><div class="ptext"><span id="pphase">准备中</span><span id="ppct">0%</span></div></div>
+</section>
+
+<section id="result">
+  <div class="panel filebar">
+    <div class="fname" id="rName">—</div>
+    <div class="fmeta" id="rMeta">—</div>
+    <div class="spacer"></div>
+    <select class="input" id="exportSel">
+      <option value="">导出报告…</option>
+      <option value="json">JSON 完整数据</option>
+      <option value="csv">URL 清单 CSV</option>
+      <option value="txt">文本报告 TXT</option>
+      <option value="html">可视化报告 HTML</option>
+    </select>
+    <button class="btn ghost sm" id="resetBtn">解析其他 APK</button>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-v="overview">📊 概览</div>
+    <div class="tab" data-v="links">🌐 网站链接 <span class="n" id="tabUrlN">0</span></div>
+    <div class="tab" data-v="packer">🛡 加固检测 <span class="n" id="tabPackN">0</span></div>
+    <div class="tab" data-v="files">📁 文件分析 <span class="n" id="tabFileN">0</span></div>
+    <div class="tab" data-v="perm">🔑 权限与组件</div>
+    <div class="tab" data-v="raw">🧾 原始 JSON</div>
+  </div>
+
+  <div class="view active" id="v-overview">
+    <div class="grid2">
+      <div class="panel box"><h3>应用基本信息</h3><dl class="kv" id="baseInfo"></dl></div>
+      <div class="panel box"><h3>包体统计</h3><dl class="kv" id="statInfo"></dl></div>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="panel box"><h3>域名分布 TOP 12</h3><div id="hostBars"></div></div>
+      <div class="panel box"><h3>文件类型分布 TOP 12</h3><div id="extBars"></div></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-links">
+    <div class="toolbar">
+      <input class="input" id="urlSearch" placeholder="搜索 URL / 域名 / 来源文件…">
+      <select class="input" id="urlScheme"><option value="">全部协议</option><option>https</option><option>http</option><option>wss</option><option>ftp</option><option>www</option></select>
+      <select class="input" id="urlSort"><option value="count">按出现次数</option><option value="url">按 URL 字母序</option><option value="host">按域名</option></select>
+      <span class="chip" data-scheme="https">https</span><span class="chip" data-scheme="http">http</span><span class="chip" data-scheme="wss">wss</span>
+      <div class="spacer"></div>
+      <button class="btn ghost sm" id="copyAllUrls">复制全部链接</button>
+      <button class="btn ghost sm" id="exportCsv">导出 CSV</button>
+    </div>
+    <div class="mini" id="urlHint" style="margin-bottom:10px"></div>
+    <div class="tbl-wrap"><table><thead><tr><th style="width:44%">网址链接</th><th>协议</th><th>出现</th><th>标签</th><th>来源文件</th><th>操作</th></tr></thead><tbody id="urlBody"></tbody></table></div>
+    <div id="urlMore" style="text-align:center;margin-top:12px"></div>
+  </div>
+
+  <div class="view" id="v-packer">
+    <div id="packerBox"></div>
+  </div>
+
+  <div class="view" id="v-files">
+    <div class="toolbar">
+      <input class="input" id="fileSearch" placeholder="搜索文件名 / 扩展名…">
+      <select class="input" id="fileExt"><option value="">全部类型</option></select>
+      <div class="spacer"></div><span class="mini" id="fileHint"></span>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>文件路径</th><th>原始大小</th><th>压缩后</th><th>方式</th><th>CRC</th><th>备注</th></tr></thead><tbody id="fileBody"></tbody></table></div>
+  </div>
+
+  <div class="view" id="v-perm">
+    <div class="grid2">
+      <div class="panel box"><h3>权限清单 <span id="permN" class="mini"></span></h3><div id="permBox"></div></div>
+      <div class="panel box"><h3>组件清单</h3><div id="compBox"></div></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-raw"><pre class="json" id="rawJson"></pre></div>
+</section>
+
+<div class="footer">
+  APK 拆壳分析器 · 本地静态分析工具 · 仅用于学习研究或对自己拥有合法授权的应用进行分析<br>
+  网址提取基于二进制字符串扫描，结果可能包含 SDK / 开源库内置链接，请结合来源文件人工判断
+</div>
+</div>
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+ * APKCore  -  零依赖纯前端 APK 静态分析引擎
+ * 作者: Hex / WorkBuddy
+ * 功能: ZIP/DEFLATE 解压、AXML 解析、加固识别、文件统计、URL 深度提取
+ * 所有解析均在本地内存完成，不上传任何数据
+ * ============================================================ */
+(function (global) {
+'use strict';
+
+/* ---------------- 通用工具 ---------------- */
+function u16(dv, p) { return dv.getUint16(p, true); }
+function u32(dv, p) { return dv.getUint32(p, true); }
+function bytesToLatinFast(b) {
+  var parts = [], CH = 8192;
+  for (var i = 0; i < b.length; i += CH) {
+    var sub = b.subarray(i, Math.min(i + CH, b.length));
+    parts.push(String.fromCharCode.apply(null, sub));
+  }
+  return parts.join('');
+}
+function bytesToUtf16LE(b) {
+  var parts = [], CH = 4096;
+  for (var i = 0; i + 1 < b.length; i += CH * 2) {
+    var end = Math.min(i + CH * 2, b.length - (b.length % 2));
+    var arr = new Array((end - i) / 2);
+    for (var j = 0, k = i; k < end; j++, k += 2) arr[j] = b[k] | (b[k + 1] << 8);
+    parts.push(String.fromCharCode.apply(null, arr));
+  }
+  return parts.join('');
+}
+function decodeUtf8(b) {
+  try { return new TextDecoder('utf-8').decode(b); }
+  catch (e) { return bytesToLatinFast(b); }
+}
+function fmtSize(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(2) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+function extOf(name) {
+  var b = name.split('/').pop();
+  var i = b.lastIndexOf('.');
+  if (i <= 0) return '(无扩展名)';
+  return b.slice(i + 1).toLowerCase();
+}
+function nextTick() { return new Promise(function (r) { setTimeout(r, 0); }); }
+
+/* CRC32 */
+var CRC_TABLE = null;
+function crc32(b) {
+  if (!CRC_TABLE) {
+    CRC_TABLE = new Uint32Array(256);
+    for (var i = 0; i < 256; i++) {
+      var c = i;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC_TABLE[i] = c >>> 0;
+    }
+  }
+  var crc = 0xFFFFFFFF;
+  for (var j = 0; j < b.length; j++) crc = CRC_TABLE[(crc ^ b[j]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+/* ---------------- DEFLATE (raw) 解压 ---------------- */
+function inflateRaw(input, expectedSize) {
+  var pos = 0, bitBuf = 0, bitCnt = 0;
+  function bits(n) {
+    while (bitCnt < n) {
+      if (pos >= input.length) throw new Error('DEFLATE 数据提前结束');
+      bitBuf |= input[pos++] << bitCnt;
+      bitCnt += 8;
+    }
+    var v = bitBuf & ((1 << n) - 1);
+    bitBuf >>>= n; bitCnt -= n;
+    return v;
+  }
+  var out = new Uint8Array(Math.max(1024, expectedSize || 0));
+  var outLen = 0;
+  function ensure(extra) {
+    if (outLen + extra <= out.length) return;
+    var cap = out.length || 1024;
+    while (cap < outLen + extra) cap *= 2;
+    var no = new Uint8Array(cap);
+    no.set(out.subarray(0, outLen));
+    out = no;
+  }
+  function put(byte) { ensure(1); out[outLen++] = byte; }
+  function buildHuff(lengths) {
+    var max = 0, i;
+    for (i = 0; i < lengths.length; i++) if (lengths[i] > max) max = lengths[i];
+    var counts = new Int32Array(max + 1);
+    for (i = 0; i < lengths.length; i++) counts[lengths[i]]++;
+    counts[0] = 0;
+    var next = new Int32Array(max + 1), code = 0;
+    for (var l = 1; l <= max; l++) { code = (code + counts[l - 1]) << 1; next[l] = code; }
+    var table = new Map();
+    for (var sym = 0; sym < lengths.length; sym++) {
+      var len = lengths[sym];
+      if (!len) continue;
+      var c = next[len]++;
+      var rev = 0;
+      for (var j = 0; j < len; j++) rev = (rev << 1) | ((c >>> j) & 1);
+      table.set((len << 16) | rev, sym);
+    }
+    return { max: max, table: table };
+  }
+  function decode(h) {
+    var code = 0;
+    for (var len = 1; len <= h.max; len++) {
+      code |= bits(1) << (len - 1);
+      var s = h.table.get((len << 16) | code);
+      if (s !== undefined) return s;
+    }
+    throw new Error('Huffman 编码错误');
+  }
+  var LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  var LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  var DB = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  var DE = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+
+  var fixedLit = null, fixedDist = null;
+  function fixedTables() {
+    if (fixedLit) return;
+    var ll = new Uint8Array(288), dl = new Uint8Array(32), i;
+    for (i = 0; i <= 143; i++) ll[i] = 8;
+    for (i = 144; i <= 255; i++) ll[i] = 9;
+    for (i = 256; i <= 279; i++) ll[i] = 7;
+    for (i = 280; i <= 287; i++) ll[i] = 8;
+    for (i = 0; i < 32; i++) dl[i] = 5;
+    fixedLit = buildHuff(ll); fixedDist = buildHuff(dl);
+  }
+  var CODE_LEN_ORDER = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+
+  while (true) {
+    var final = bits(1), type = bits(2);
+    if (type === 0) {
+      bitBuf = 0; bitCnt = 0;
+      var len = u16le(input, pos), nlen = u16le(input, pos + 2);
+      pos += 4;
+      if ((len ^ 0xFFFF) !== nlen) throw new Error('DEFLATE stored 块长度校验失败');
+      ensure(len);
+      out.set(input.subarray(pos, pos + len), outLen);
+      outLen += len; pos += len;
+    } else if (type === 1 || type === 2) {
+      var lit, dist;
+      if (type === 1) { fixedTables(); lit = fixedLit; dist = fixedDist; }
+      else {
+        var hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+        var cl = new Uint8Array(19), i;
+        for (i = 0; i < hclen; i++) cl[CODE_LEN_ORDER[i]] = bits(3);
+        var clh = buildHuff(cl);
+        var all = new Uint8Array(hlit + hdist), n = 0;
+        while (n < all.length) {
+          var sym = decode(clh);
+          if (sym < 16) all[n++] = sym;
+          else if (sym === 16) { var r = bits(2) + 3, v = all[n - 1]; while (r--) all[n++] = v; }
+          else if (sym === 17) { var r2 = bits(3) + 3; while (r2--) all[n++] = 0; }
+          else { var r3 = bits(7) + 11; while (r3--) all[n++] = 0; }
+        }
+        lit = buildHuff(all.subarray(0, hlit));
+        dist = buildHuff(all.subarray(hlit));
+      }
+      while (true) {
+        var s = decode(lit);
+        if (s < 256) { put(s); continue; }
+        if (s === 256) break;
+        var li = s - 257;
+        if (li >= LB.length) throw new Error('长度码越界');
+        var length = LB[li] + bits(LE[li]);
+        var ds = decode(dist);
+        if (ds >= DB.length) throw new Error('距离码越界');
+        var distance = DB[ds] + bits(DE[ds]);
+        if (distance > outLen) throw new Error('距离超出输出范围');
+        ensure(length);
+        var from = outLen - distance;
+        for (var q = 0; q < length; q++) out[outLen++] = out[from++];
+      }
+    } else throw new Error('DEFLATE 保留块类型');
+    if (final) break;
+  }
+  return out.subarray(0, outLen);
+}
+function u16le(b, p) { return b[p] | (b[p + 1] << 8); }
+
+/* ---------------- ZIP 读取 ---------------- */
+function readZip(u8) {
+  var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.length < 22) throw new Error('文件太小，不是有效 APK/ZIP');
+  var min = Math.max(0, u8.length - 22 - 65535), eocd = -1;
+  for (var i = u8.length - 22; i >= min; i--) {
+    if (u32(dv, i) === 0x06054b50) {
+      var clen = u16(dv, i + 20);
+      if (i + 22 + clen <= u8.length) { eocd = i; break; }
+    }
+  }
+  if (eocd < 0) throw new Error('未找到 ZIP 结束目录（EOCD），文件可能不是 APK');
+  var count = u16(dv, eocd + 10), cdOff = u32(dv, eocd + 16);
+  if (count === 0xffff || cdOff === 0xffffffff) throw new Error('暂不支持 ZIP64 格式 APK');
+  var entries = [], p = cdOff;
+  for (var n = 0; n < count; n++) {
+    if (p + 46 > u8.length || u32(dv, p) !== 0x02014b50) break;
+    var flags = u16(dv, p + 8), method = u16(dv, p + 10);
+    var crc = u32(dv, p + 16), csize = u32(dv, p + 20), usize = u32(dv, p + 24);
+    var nameLen = u16(dv, p + 28), extraLen = u16(dv, p + 30), cmtLen = u16(dv, p + 32);
+    var localOff = u32(dv, p + 42);
+    var nameBytes = u8.subarray(p + 46, p + 46 + nameLen);
+    var name;
+    if (flags & 0x800) name = decodeUtf8(nameBytes);
+    else {
+      name = decodeUtf8(nameBytes);
+      if (name.indexOf('\ufffd') >= 0) name = bytesToLatinFast(nameBytes);
+    }
+    entries.push({
+      name: name, dir: name.charAt(name.length - 1) === '/', method: method,
+      crc: crc, compressedSize: csize, size: usize, localOff: localOff,
+      flags: flags, extraLen: extraLen
+    });
+    p += 46 + nameLen + extraLen + cmtLen;
+  }
+  function read(entry) {
+    if (entry.dir) return new Uint8Array(0);
+    var lp = entry.localOff;
+    if (lp + 30 > u8.length || u32(dv, lp) !== 0x04034b50) throw new Error('局部头损坏: ' + entry.name);
+    var nl = u16(dv, lp + 26), el = u16(dv, lp + 28);
+    var ds = lp + 30 + nl + el;
+    var raw = u8.subarray(ds, ds + entry.compressedSize);
+    if (raw.length < entry.compressedSize) throw new Error('数据截断: ' + entry.name);
+    if (entry.method === 0) return raw.slice();
+    if (entry.method === 8) return inflateRaw(raw, entry.size);
+    throw new Error('不支持的压缩算法 ' + entry.method + ': ' + entry.name);
+  }
+  return { entries: entries, read: read, comment: eocd >= 0 ? decodeUtf8(u8.subarray(eocd + 22, eocd + 22 + u16(dv, eocd + 20))) : '' };
+}
+
+/* ---------------- AXML (Android 二进制 XML) 解析 ---------------- */
+function decLen8(b, p) { var v = b[p++]; if (v & 0x80) v = ((v & 0x7f) << 8) | b[p++]; return [v, p]; }
+function parseStringPool(u8, pos, size) {
+  var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  var count = u32(dv, pos + 8), flags = u32(dv, pos + 16), stringsStart = u32(dv, pos + 20);
+  var utf8 = !!(flags & 0x100), out = [];
+  for (var i = 0; i < count && i < 200000; i++) {
+    try {
+      var off = pos + stringsStart + u32(dv, pos + 28 + i * 4);
+      if (utf8) {
+        var r = decLen8(u8, off), q = r[1];
+        var r2 = decLen8(u8, q), byteLen = r2[0], q2 = r2[1];
+        out.push(decodeUtf8(u8.subarray(q2, q2 + byteLen)));
+      } else {
+        var l = u16(dv, off), wide = !!(l & 0x8000);
+        if (wide) l = ((l & 0x7fff) << 16) | u16(dv, off + 2);
+        var st = off + (wide ? 4 : 2), arr = [];
+        for (var k = 0; k < l; k++) arr.push(String.fromCharCode(u16(dv, st + k * 2)));
+        out.push(arr.join(''));
+      }
+    } catch (e) { out.push(''); }
+  }
+  return out;
+}
+function parseAXML(u8) {
+  var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.length < 8 || u16(dv, 0) !== 0x0003) throw new Error('不是二进制 AndroidManifest.xml');
+  var pos = 8, strings = [], nodes = [], depth = 0;
+  while (pos + 8 <= u8.length) {
+    var type = u16(dv, pos), size = u32(dv, pos + 4);
+    if (size < 8 || pos + size > u8.length) break;
+    if (type === 0x0001) strings = parseStringPool(u8, pos, size);
+    else if (type === 0x0102) {
+      var nameIdx = u32(dv, pos + 20);
+      var attrStart = u16(dv, pos + 24), attrSize = u16(dv, pos + 26), attrCount = u16(dv, pos + 28);
+      var tag = strings[nameIdx] || '';
+      var attrs = {};
+      for (var a = 0; a < attrCount && attrSize >= 20; a++) {
+        var ap = pos + 16 + attrStart + a * attrSize;
+        if (ap + 20 > u8.length) break;
+        var key = strings[u32(dv, ap + 4)] || ('attr_' + a);
+        var raw = u32(dv, ap + 8), dt = dv.getUint8(ap + 15), data = u32(dv, ap + 16);
+        var val = '';
+        if (raw !== 0xffffffff && strings[raw] !== undefined) val = strings[raw];
+        else if (dt === 0x03 && strings[data] !== undefined) val = strings[data];
+        else if (dt === 0x12) val = data ? 'true' : 'false';
+        else if (dt === 0x10 || dt === 0x1c) val = String(data);
+        else if (dt === 0x11) val = data ? '1' : '0';
+        else if (dt === 0x01 || dt === 0x02) val = '@0x' + data.toString(16);
+        else if (data !== 0xffffffff) val = String(data);
+        if (key.indexOf(':') >= 0) key = key.split(':').pop();
+        attrs[key] = val;
+      }
+      nodes.push({ tag: tag, attrs: attrs, depth: depth });
+      depth++;
+    } else if (type === 0x0103) depth = Math.max(0, depth - 1);
+    pos += size;
+  }
+  return { strings: strings, nodes: nodes };
+}
+function manifestFromAXML(u8) {
+  var ax = parseAXML(u8);
+  var m = null, app = null;
+  for (var i = 0; i < ax.nodes.length; i++) {
+    if (ax.nodes[i].tag === 'manifest' && !m) m = ax.nodes[i];
+    if (ax.nodes[i].tag === 'application' && !app) app = ax.nodes[i];
+  }
+  if (!m) throw new Error('未找到 manifest 节点');
+  var comps = { activity: [], service: [], receiver: [], provider: [] };
+  Object.keys(comps).forEach(function (k) {
+    ax.nodes.forEach(function (n) { if (n.tag === k || n.tag === k + '-alias') comps[k].push(n.attrs.name || '(未命名)'); });
+  });
+  var perms = [];
+  ax.nodes.forEach(function (n) { if (n.tag === 'uses-permission' || n.tag === 'uses-permission-sdk-23') perms.push(n.attrs.name); });
+  var features = [];
+  ax.nodes.forEach(function (n) { if (n.tag === 'uses-feature') features.push(n.attrs.name); });
+  return {
+    binary: true,
+    package: m.attrs.package || '',
+    versionName: m.attrs.versionName || '',
+    versionCode: m.attrs.versionCode || '',
+    minSdk: m.attrs.minSdkVersion || '',
+    targetSdk: m.attrs.targetSdkVersion || '',
+    compileSdk: m.attrs.compileSdkVersion || '',
+    label: (app && app.attrs.label) || '',
+    debuggable: !!(app && app.attrs.debuggable === 'true'),
+    allowBackup: !(app && app.attrs.allowBackup === 'false'),
+    permissions: perms.filter(Boolean),
+    features: features.filter(Boolean),
+    components: comps,
+    nodeCount: ax.nodes.length,
+    stringCount: ax.strings.length
+  };
+}
+function manifestFromText(u8) {
+  var t = decodeUtf8(u8);
+  function grab(attr) { var m = t.match(new RegExp(attr + '\\s*=\\s*"([^"]*)"')); return m ? m[1] : ''; }
+  var comps = { activity: [], service: [], receiver: [], provider: [] };
+  Object.keys(comps).forEach(function (k) {
+    var re = new RegExp('<' + k + '[^>]*android:name\\s*=\\s*"([^"]*)"', 'gi'), m;
+    while ((m = re.exec(t))) comps[k].push(m[1]);
+  });
+  var perms = [], re2 = /<uses-permission[^>]*android:name\s*=\s*"([^"]*)"/gi, m2;
+  while ((m2 = re2.exec(t))) perms.push(m2[1]);
+  return {
+    binary: false, package: grab('package'), versionName: grab('android:versionName'),
+    versionCode: grab('android:versionCode'), minSdk: grab('android:minSdkVersion'),
+    targetSdk: grab('android:targetSdkVersion'), compileSdk: '', label: grab('android:label'),
+    debuggable: /android:debuggable\s*=\s*"true"/.test(t), allowBackup: !/android:allowBackup\s*=\s*"false"/.test(t),
+    permissions: perms, features: [], components: comps, nodeCount: 0, stringCount: 0
+  };
+}
+
+/* ---------------- DEX 摘要 ---------------- */
+function parseDex(b) {
+  if (b.length < 0x70) return null;
+  var s = bytesToLatinFast(b.subarray(0, 8));
+  if (s.slice(0, 3) !== 'dex') return null;
+  var dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  return {
+    version: s.slice(4, 7),
+    stringIds: u32(dv, 0x38), typeIds: u32(dv, 0x40), protoIds: u32(dv, 0x48),
+    fieldIds: u32(dv, 0x50), methodIds: u32(dv, 0x58), classDefs: u32(dv, 0x60)
+  };
+}
+
+/* ---------------- 加固特征库 ---------------- */
+var PACKER_RULES = [
+  { name: '360 加固（Qihoo 360）', pat: /libjiagu|libqprotect|com\/qihoo\/util|com\/qihoo\/360|jiagu\.(so|dat)/i },
+  { name: '梆梆加固（Bangcle）', pat: /libsecexe|libsecmain|com\/secneo|bangcle|libbangcle/i },
+  { name: '爱加密（iJiami）', pat: /libexec(main)?\.so|com\/ijiami|ijiami|libexec\.so/i },
+  { name: '腾讯乐固（Legu）', pat: /libshella|libshellx|libshell\.so|com\/tencent\/stubshell|tencent\/legu|libmix\.so/i },
+  { name: '网易易盾（Yidun）', pat: /libnesec|com\/netease\/nis|nesec/i },
+  { name: '百度加固', pat: /libbaiduprotect|com\/baidu\/protect|baiduprotect/i },
+  { name: '阿里聚安全（Alibaba）', pat: /libmobisec|com\/ali\/mobisec|libaliclasses|aliprotect/i },
+  { name: 'DexProtector', pat: /libdp\.so|dexprotector|com\/dexprotector/i },
+  { name: 'DexGuard（GuardSquare）', pat: /libdexguard|dexguard/i },
+  { name: '顶象加固', pat: /libdxsec|dingxiang|libdingxiang/i },
+  { name: '娜迦加固', pat: /libnaga|com\.naga|libnagasec/i },
+  { name: '几维加固', pat: /libkewei|libkwsec/i },
+  { name: '通付盾', pat: /libtfs|com\/tfsec/i },
+  { name: '盛大/ largesec', pat: /liblargesec|snda\/sec/i }
+];
+
+/* ---------------- URL 提取 ---------------- */
+var URL_RE = /(?:https?|ftp|wss?):\/\/[A-Za-z0-9\u0080-\uFFFF\u00A1-\uFFFF](?:[A-Za-z0-9\u0080-\uFFFF\-._~%!$&'()*+,;=:@/?#\[\]])*/g;
+var WWW_RE = /(?:^|[^\w@])(www\.[A-Za-z0-9][A-Za-z0-9\-.]*\.[A-Za-z]{2,}(?:[^\s"'<>\u0000-\u001F]{0,180}))/g;
+var COMMON_HOSTS = /^(schemas\.android\.com|www\.w3\.org|android\.com|developer\.android\.com|source\.android\.com|commons\.apache\.org|www\.apache\.org|maven\.org|repo1\.maven\.org|jcenter\.bintray\.com|github\.com|raw\.githubusercontent\.com|cdn\.jsdelivr\.net|ajax\.googleapis\.com|fonts\.googleapis\.com|www\.googleapis\.com|www\.json\.org|xmlpull\.org|www\.bouncycastle\.org|www\.sqlite\.org|www\.gnu\.org|opensource\.org|www\.ietf\.org|localhost|127\.0\.0\.1|0\.0\.0\.0)/i;
+function cleanUrl(u) {
+  u = u.replace(/[)\]}>'",.;!?\\\x00-\x1F]+$/, '');
+  if (/[。；，]$/.test(u)) u = u.slice(0, -1);
+  return u;
+}
+function urlRecord(url, source, map, opts) {
+  url = cleanUrl(url);
+  if (url.length < 8) return;
+  var host = '', scheme = '';
+  var m = url.match(/^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\/:?#\\]+)/);
+  if (m) { scheme = m[1].toLowerCase(); host = m[2].toLowerCase(); }
+  else { scheme = 'www'; host = url.toLowerCase(); }
+  if (!host || host.length < 4) return;
+  if (opts.filterCommon && COMMON_HOSTS.test(host)) return;
+  if (opts.minLen && url.length < opts.minLen) return;
+  var rec = map.get(url);
+  if (!rec) {
+    rec = { url: url, host: host, scheme: scheme, count: 0, files: [], tags: [] };
+    map.set(url, rec);
+  }
+  rec.count++;
+  if (rec.files.length < 20 && rec.files.indexOf(source) < 0) rec.files.push(source);
+}
+function scanUrls(text, source, map, opts) {
+  if (!text || text.length < 6) return;
+  var m;
+  URL_RE.lastIndex = 0;
+  while ((m = URL_RE.exec(text))) urlRecord(m[0], source, map, opts);
+  if (opts.includeWww) {
+    WWW_RE.lastIndex = 0;
+    while ((m = WWW_RE.exec(text))) {
+      var v = m[1];
+      var st = m.index + m[0].indexOf(v);
+      var prev = st > 0 ? text.charAt(st - 1) : '';
+      if (/[\w\/:.\-@]/.test(prev)) continue;   /* 已在 http(s):// 中，避免重复 */
+      urlRecord('http://' + v, source, map, opts);
+    }
+  }
+  /* DEX / JSON 中常见的转义斜杠形式 */
+  if (text.indexOf(':\\/\\/') >= 0) {
+    var esc = /((?:https?|ftp|wss?)):\\\/\\\/([^\s"'<>\\]{4,300})/g;
+    while ((m = esc.exec(text))) urlRecord(m[1] + '://' + m[2], source, map, opts);
+  }
+}
+function tagUrls(list) {
+  list.forEach(function (r) {
+    var u = r.url.toLowerCase();
+    if (/^(\d{1,3}\.){3}\d{1,3}/.test(r.host)) r.tags.push('IP直连');
+    if (/\/(api|v\d|gateway|service|rest|openapi)(\/|$)/.test(u) || /\.(php|aspx?|jsp|do|json)(\?|$)/.test(u)) r.tags.push('疑似接口');
+    if (/(pay|payment|order|trade|alipay|weixin|wxpay)/.test(u)) r.tags.push('支付相关');
+    if (/(ad|adv|analytics|track|stat|umeng|bugly|friends|mob|tap|chartboost|admob)/.test(r.host)) r.tags.push('统计/广告');
+    if (/(cdn|static|img|image|pic|res|oss|cdnjs|qiniu|aliyun|myqcloud)/.test(r.host)) r.tags.push('CDN/静态资源');
+    if (/wss?:/.test(u)) r.tags.push('长连接');
+  });
+}
+
+/* ---------------- 主分析流程 ---------------- */
+async function analyze(buffer, options, onProgress) {
+  options = options || {};
+  onProgress = onProgress || function () {};
+  var opts = {
+    includeWww: options.includeWww !== false,
+    filterCommon: !!options.filterCommon,
+    deepScan: options.deepScan !== false,
+    utf16Scan: options.utf16Scan !== false,
+    maxFileScan: options.maxFileScan || 80 * 1024 * 1024
+  };
+  var u8 = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  onProgress({ pct: 5, phase: '读取 ZIP 目录结构' });
+  var zip = readZip(u8);
+  var entries = zip.entries;
+  if (!entries.length) throw new Error('APK 中没有找到任何文件条目');
+
+  var manifest = null, manifestError = '';
+  var manEntry = entries.filter(function (e) { return e.name === 'AndroidManifest.xml'; })[0];
+  if (manEntry) {
+    onProgress({ pct: 12, phase: '解析 AndroidManifest.xml' });
+    try {
+      var mb = zip.read(manEntry);
+      manifest = manifestFromAXML(mb);
+    } catch (e) {
+      try { manifest = manifestFromText(manEntry); }
+      catch (e2) { manifestError = e.message; }
+    }
+  } else manifestError = '未找到 AndroidManifest.xml';
+  if (!manifest) {
+    manifest = { binary: false, package: '', versionName: '', versionCode: '', minSdk: '', targetSdk: '',
+      compileSdk: '', label: '', debuggable: false, allowBackup: true, permissions: [], features: [],
+      components: { activity: [], service: [], receiver: [], provider: [] }, nodeCount: 0, stringCount: 0 };
+  }
+
+  onProgress({ pct: 20, phase: '扫描 ' + entries.length + ' 个文件条目' });
+  var urlMap = new Map();
+  var files = [], packerHits = [], dexList = [], sigFiles = [], extStat = {}, dirStat = {};
+  var totalRaw = 0, totalZip = 0, crcFail = 0, scanned = 0, skipped = 0;
+  var allNames = entries.map(function (e) { return e.name; }).join('\n');
+  PACKER_RULES.forEach(function (r) {
+    var hit = allNames.match(new RegExp(r.pat.source, 'i'));
+    if (hit) {
+      var evidence = [];
+      entries.forEach(function (e) { if (r.pat.test(e.name) && evidence.length < 6) evidence.push(e.name); });
+      packerHits.push({ name: r.name, evidence: evidence, confidence: '高' });
+    }
+  });
+
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    totalRaw += e.size; totalZip += e.compressedSize;
+    var ext = e.dir ? '(目录)' : extOf(e.name);
+    if (!extStat[ext]) extStat[ext] = { count: 0, size: 0 };
+    extStat[ext].count++; extStat[ext].size += e.size;
+    var top = e.name.split('/')[0] || '(根目录)';
+    if (!dirStat[top]) dirStat[top] = { count: 0, size: 0 };
+    dirStat[top].count++; dirStat[top].size += e.size;
+    if (/^META-INF\/.*\.(RSA|DSA|EC|SF|MF)$/i.test(e.name)) sigFiles.push(e.name);
+
+    if (e.dir) { files.push({ name: e.name, dir: true, size: 0, compressedSize: 0, method: '目录' }); continue; }
+
+    var data = null, err = '';
+    try { data = zip.read(e); }
+    catch (ex) { err = ex.message; skipped++; }
+    var info = {
+      name: e.name, dir: false, size: e.size, compressedSize: e.compressedSize,
+      method: e.method === 0 ? '存储' : (e.method === 8 ? 'Deflate' : '算法' + e.method),
+      ext: ext, crcOk: null, error: err, ratio: e.size ? (e.compressedSize / e.size) : 0
+    };
+    if (data) {
+      info.crcOk = (crc32(data) === e.crc);
+      if (!info.crcOk) crcFail++;
+      if (/\.dex$/i.test(e.name)) {
+        var d = parseDex(data);
+        if (d) { d.name = e.name; dexList.push(d); info.dex = d; }
+      }
+      if (opts.deepScan && !err && data.length <= opts.maxFileScan) {
+        var latin = bytesToLatinFast(data);
+        scanUrls(latin, e.name, urlMap, opts);
+        if (opts.utf16Scan) {
+          var u16t = bytesToUtf16LE(data);
+          if (u16t.length > 12) scanUrls(u16t, e.name + ' (UTF-16)', urlMap, opts);
+        }
+        scanned++;
+      } else if (opts.deepScan) skipped++;
+    }
+    files.push(info);
+    if (i % 8 === 0) {
+      onProgress({ pct: 20 + Math.round(55 * i / entries.length), phase: '扫描文件 ' + (i + 1) + '/' + entries.length + '：' + e.name.slice(0, 46) });
+      await nextTick();
+    }
+  }
+
+  /* 通用可疑特征：DEX 极小但存在加密 so / dat */
+  var dexTotal = dexList.reduce(function (a, d) { return a + (files.filter(function (f) { return f.name === d.name; })[0] || { size: 0 }).size; }, 0);
+  var suspiciousAssets = entries.filter(function (e) { return /^assets\//i.test(e.name) && /\.(dat|bin|enc|pak|zip|db)$/i.test(e.name) && e.size > 51200; });
+  if (dexTotal > 0 && dexTotal < 80000 && suspiciousAssets.length) {
+    packerHits.push({ name: '疑似资源加密/动态加载', evidence: suspiciousAssets.slice(0, 6).map(function (e) { return e.name; }), confidence: '中' });
+  }
+
+  onProgress({ pct: 80, phase: '汇总统计与域名归类' });
+  var urls = Array.from(urlMap.values()).sort(function (a, b) { return b.count - a.count || a.url.localeCompare(b.url); });
+  tagUrls(urls);
+  var hostStat = {};
+  urls.forEach(function (r) {
+    if (!hostStat[r.host]) hostStat[r.host] = { host: r.host, count: 0, urls: 0 };
+    hostStat[r.host].count += r.count; hostStat[r.host].urls++;
+  });
+  var hosts = Object.keys(hostStat).map(function (k) { return hostStat[k]; }).sort(function (a, b) { return b.count - a.count; });
+
+  var extList = Object.keys(extStat).map(function (k) { return { ext: k, count: extStat[k].count, size: extStat[k].size }; }).sort(function (a, b) { return b.count - a.count; });
+  var dirList = Object.keys(dirStat).map(function (k) { return { dir: k, count: dirStat[k].count, size: dirStat[k].size }; }).sort(function (a, b) { return b.size - a.size; });
+
+  var result = {
+    meta: {
+      fileName: options.fileName || '', fileSize: u8.length, analyzedAt: new Date().toISOString(),
+      engine: 'APKCore 1.0 / 纯本地解析', entryCount: entries.length,
+      zipComment: zip.comment, hasManifest: !!manEntry, manifestError: manifestError
+    },
+    manifest: manifest,
+    packers: packerHits,
+    files: files,
+    dex: dexList,
+    signatures: sigFiles,
+    urls: urls,
+    hosts: hosts,
+    stats: {
+      totalRaw: totalRaw, totalZip: totalZip, compressionRatio: totalRaw ? (totalZip / totalRaw) : 0,
+      fileCount: files.filter(function (f) { return !f.dir; }).length,
+      dirCount: files.filter(function (f) { return f.dir; }).length,
+      crcFail: crcFail, scannedBytes: scanned, skippedFiles: skipped,
+      dexCount: dexList.length, soCount: files.filter(function (f) { return /\.so$/i.test(f.name); }).length,
+      assetCount: files.filter(function (f) { return /^assets\//i.test(f.name); }).length,
+      resCount: files.filter(function (f) { return /^res\//i.test(f.name); }).length,
+      urlCount: urls.length, urlOccurrences: urls.reduce(function (a, r) { return a + r.count; }, 0),
+      hostCount: hosts.length,
+      permissionCount: manifest.permissions.length,
+      componentCount: Object.keys(manifest.components).reduce(function (a, k) { return a + manifest.components[k].length; }, 0),
+      extensions: extList, directories: dirList
+    },
+    find: {
+      typeCounts: extList,
+      activityCount: manifest.components.activity.length,
+      serviceCount: manifest.components.service.length,
+      receiverCount: manifest.components.receiver.length,
+      providerCount: manifest.components.provider.length
+    }
+  };
+  onProgress({ pct: 100, phase: '解析完成' });
+  return result;
+}
+
+global.APKCore = {
+  analyze: analyze, readZip: readZip, parseAXML: parseAXML,
+  inflateRaw: inflateRaw, parseDex: parseDex, fmtSize: fmtSize,
+  PACKER_RULES: PACKER_RULES
+};
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s)};
+var R=null, currentFile=null, urlLimit=200, fileLimit=200;
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function fmt(n){return APKCore.fmtSize(n)}
+function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('on')},2400)}
+function download(name,content,type){
+  var blob=new Blob([content],{type:type||'text/plain;charset=utf-8'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+}
+
+/* theme */
+var theme=localStorage.getItem('apk_theme')||'dark';
+function applyTheme(){document.body.classList.toggle('light',theme==='light');$('#themeBtn').textContent=theme==='light'?'☀ 日间':'☾ 夜间'}
+applyTheme();
+$('#themeBtn').onclick=function(){theme=theme==='light'?'dark':'light';localStorage.setItem('apk_theme',theme);applyTheme()};
+$('#helpBtn').onclick=function(){alert('使用步骤：\n1. 点击/拖拽选择 APK 文件\n2. 勾选扫描选项，点击“开始解析”\n3. 在“网站链接”页查看、搜索、筛选和导出所有内嵌网址\n\n说明：本工具完全离线运行，文件不会离开本机。网址提取覆盖 DEX 字符串池、resources.arsc、assets、XML、so 等全部文件，并支持 UTF-16LE 与转义斜杠形式。')};
+
+/* upload */
+var fileInput=$('#fileInput'), drop=$('#drop');
+drop.onclick=function(){fileInput.click()};
+fileInput.onchange=function(){if(fileInput.files[0])run(fileInput.files[0])};
+['dragenter','dragover'].forEach(function(e){document.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add('drag')})});
+['dragleave','drop'].forEach(function(e){document.addEventListener(e,function(ev){ev.preventDefault();drop.classList.remove('drag')})});
+document.addEventListener('drop',function(ev){
+  ev.preventDefault();
+  var f=ev.dataTransfer&&ev.dataTransfer.files&&ev.dataTransfer.files[0];
+  if(f)run(f);
+});
+$('#analyzeBtn').onclick=function(){if(fileInput.files[0])run(fileInput.files[0]);else toast('请先选择 APK 文件')};
+$('#resetBtn').onclick=function(){$('#result').classList.remove('on');$('#uploadPanel').style.display='';window.scrollTo({top:0,behavior:'smooth'})};
+
+async function run(file){
+  if(!/\.(apk|zip)$/i.test(file.name)){toast('请选择 .apk 或 .zip 文件');return}
+  currentFile=file;
+  $('#fileInput').value='';
+  $('#uploadPanel').style.display='none';
+  $('#progress').classList.add('on');
+  $('#pbar').style.width='0%';$('#ppct').style.textContent='0%';
+  try{
+    var buf=await file.arrayBuffer();
+    var opts={
+      includeWww:$('#optWww').checked,
+      deepScan:$('#optDeep').checked,
+      utf16Scan:$('#optUtf16').checked,
+      filterCommon:$('#optFilter').checked,
+      fileName:file.name
+    };
+    R=await APKCore.analyze(new Uint8Array(buf),opts,function(p){
+      $('#pbar').style.width=p.pct+'%';$('#ppct').textContent=p.pct+'%';$('#pphase').textContent=p.phase;
+    });
+    render();
+    $('#result').classList.add('on');
+    window.scrollTo({top:0,behavior:'smooth'});
+    toast('解析完成：发现 '+R.stats.urlCount+' 个网址链接');
+  }catch(e){
+    $('#result').classList.remove('on');
+    $('#uploadPanel').style.display='';
+    toast('解析失败：'+(e&&e.message?e.message:e));
+    console.error(e);
+  }finally{$('#progress').classList.remove('on')}
+}
+
+/* tabs */
+$('#tabs').addEventListener('click',function(e){
+  var t=e.target.closest('.tab');if(!t)return;
+  document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('active',x===t)});
+  document.querySelectorAll('.view').forEach(function(x){x.classList.toggle('active',x.id==='v-'+t.dataset.v)});
+});
+
+function render(){
+  var m=R.manifest,s=R.stats;
+  $('#rName').textContent=R.meta.fileName;
+  $('#rMeta').textContent=fmt(R.meta.fileSize)+' · '+R.meta.entryCount+' 个条目 · '+R.meta.analyzedAt.slice(0,19).replace('T',' ');
+  var packNames=R.packers.map(function(p){return p.name});
+  $('#cards').innerHTML=[
+    card('安装包名',m.package||'未识别','package','hl'),
+    card('版本',(m.versionName||'—')+' ('+(m.versionCode||'—')+')','versionName / versionCode'),
+    card('加固检测',packNames.length?packNames.join('、'):'未发现常见加固','高置信度特征匹配',packNames.length?'warn':''),
+    card('网址链接',s.urlCount+' 个','来自 '+s.hostCount+' 个域名','hl'),
+    card('文件总数',s.fileCount+' 个','DEX '+s.dexCount+' · SO '+s.soCount+' · 资源 '+s.resCount),
+    card('权限 / 组件',s.permissionCount+' / '+s.componentCount,'权限数 / 四大组件数')
+  ].join('');
+  $('#tabUrlN').textContent=s.urlCount;$('#tabPackN').textContent=R.packers.length;$('#tabFileN').textContent=s.fileCount;
+  $('#baseInfo').innerHTML=dl([
+    ['包名',m.package],['应用名称',m.label],['版本名称',m.versionName],['版本号',m.versionCode],
+    ['SDK 范围',(m.minSdk||'?')+' ~ '+(m.targetSdk||'?')],['编译 SDK',m.compileSdk||'未标注'],
+    ['可调试',m.debuggable?'是 ⚠':'否'],['允许备份',m.allowBackup?'是':'否'],
+    ['Manifest 类型',m.binary?'二进制 AXML':'明文 XML'],['Manifest 节点',m.nodeCount||'—']
+  ]);
+  $('#statInfo').innerHTML=dl([
+    ['APK 文件大小',fmt(R.meta.fileSize)],['解压后总大小',fmt(s.totalRaw)],
+    ['压缩率',(s.compressionRatio*100).toFixed(1)+'%'],['文件 / 目录',s.fileCount+' / '+s.dirCount],
+    ['DEX / SO',s.dexCount+' / '+s.soCount],['assets / res',s.assetCount+' / '+s.resCount],
+    ['签名文件',R.signatures.length?R.signatures.join(', '):'未发现'],
+    ['CRC 校验异常',s.crcFail+' 个'],['扫描覆盖',s.scannedBytes+' 文件 · 跳过 '+s.skippedFiles],
+    ['URL / 域名',s.urlCount+' / '+s.hostCount]
+  ]);
+  bars($('#hostBars'),R.hosts.slice(0,12).map(function(h){return [h.host,h.count]}));
+  bars($('#extBars'),R.stats.extensions.slice(0,12).map(function(e){return [e.ext,e.count]}));
+  $('#urlHint').textContent='共提取 '+s.urlCount+' 个唯一链接，累计出现 '+s.urlOccurrences+' 次，来自 '+s.hostCount+' 个域名。点击链接将在新窗口打开（请自行确认安全性）。';
+  renderUrls();renderPackers();renderFiles();renderPerm();
+  $('#rawJson').textContent=JSON.stringify(R,null,2);
+  var sel=$('#fileExt');
+  sel.innerHTML='<option value="">全部类型</option>'+R.stats.extensions.map(function(e){return '<option value="'+esc(e.ext)+'">'+esc(e.ext)+' ('+e.count+')</option>'}).join('');
+}
+function card(k,v,s,cls){return '<div class="panel card '+(cls||'')+'"><div class="k">'+esc(k)+'</div><div class="v">'+esc(v)+'</div><div class="s">'+esc(s)+'</div></div>'}
+function dl(pairs){return pairs.map(function(p){return '<dt>'+esc(p[0])+'</dt><dd>'+esc(p[1]||'—')+'</dd>'}).join('')}
+function bars(el,data){
+  var max=data.length?data[0][1]:1;
+  el.innerHTML=data.length?data.map(function(d){
+    return '<div class="bar-row"><div class="nm" title="'+esc(d[0])+'">'+esc(d[0])+'</div><div class="bar-bg"><i style="width:'+Math.max(3,Math.round(d[1]/max*100))+'%"></i></div><div class="num">'+d[1]+'</div></div>'
+  }).join(''):'<div class="empty">暂无数据</div>';
+}
+function filteredUrls(){
+  var q=$('#urlSearch').value.trim().toLowerCase(),sch=$('#urlScheme').value,sort=$('#urlSort').value;
+  var list=R.urls.filter(function(r){
+    if(sch&&r.scheme!==sch)return false;
+    if(q&&(r.url+' '+r.host+' '+r.files.join(' ')).toLowerCase().indexOf(q)<0)return false;
+    return true;
+  });
+  list.sort(function(a,b){
+    if(sort==='url')return a.url.localeCompare(b.url);
+    if(sort==='host')return a.host.localeCompare(b.host)||b.count-a.count;
+    return b.count-a.count||a.url.localeCompare(b.url);
+  });
+  return list;
+}
+function tagHtml(t){
+  return t.map(function(x){
+    var c=/统计|支付|IP/.test(x)?'orange':(/CDN/.test(x)?'green':'');
+    return '<span class="t '+c+'">'+esc(x)+'</span>';
+  }).join('');
+}
+function renderUrls(){
+  var list=filteredUrls();
+  $('#urlBody').innerHTML=list.slice(0,urlLimit).map(function(r){
+    return '<tr><td class="url-cell"><a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">'+esc(r.url)+'</a></td>'+
+      '<td><span class="t">'+esc(r.scheme)+'</span></td><td>'+r.count+'</td><td>'+tagHtml(r.tags)+'</td>'+
+      '<td><span class="src">'+esc(r.files.join('、'))+'</span></td>'+
+      '<td><button class="btn ghost sm cpurl" data-u="'+esc(r.url)+'">复制</button></td></tr>';
+  }).join('')||'<tr><td colspan="6" class="empty">没有匹配的链接</td></tr>';
+  $('#urlMore').innerHTML=list.length>urlLimit?'<button class="btn ghost sm" id="moreUrl">显示更多（还有 '+(list.length-urlLimit)+' 条）</button>':'';
+  var more=$('#moreUrl');if(more)more.onclick=function(){urlLimit+=300;renderUrls()};
+  document.querySelectorAll('.cpurl').forEach(function(b){b.onclick=function(){copy(b.dataset.u)}});
+}
+function copy(t){
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(function(){toast('已复制')},function(){fallbackCopy(t)})}
+  else fallbackCopy(t);
+}
+function fallbackCopy(t){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();toast('已复制')}
+$('#urlSearch').oninput=function(){urlLimit=200;renderUrls()};
+$('#urlScheme').onchange=function(){urlLimit=200;renderUrls()};
+$('#urlSort').onchange=function(){urlLimit=200;renderUrls()};
+document.querySelectorAll('.chip[data-scheme]').forEach(function(c){c.onclick=function(){
+  var s=c.dataset.scheme;$('#urlScheme').value=($('#urlScheme').value===s?'':s);
+  document.querySelectorAll('.chip[data-scheme]').forEach(function(x){x.classList.toggle('on',x.dataset.scheme===$('#urlScheme').value)});
+  urlLimit=200;renderUrls();
+}});
+$('#copyAllUrls').onclick=function(){copy(filteredUrls().map(function(r){return r.url}).join('\n'))};
+$('#exportCsv').onclick=function(){exportReport('csv')};
+
+function renderPackers(){
+  $('#packerBox').innerHTML=R.packers.length?R.packers.map(function(p){
+    return '<div class="packer"><div class="pn">⚠ '+esc(p.name)+' <span class="t orange">置信度 '+esc(p.confidence)+'</span></div>'+
+      '<div class="pe">命中特征：'+esc(p.evidence.join('、'))+'</div></div>';
+  }).join('')+'</div>':'<div class="panel box empty">✅ 未发现常见加固厂商特征。注意：新型/私有加固可能无法识别，建议结合 jadx 打开 classes.dex 进一步确认。</div>';
+}
+function filteredFiles(){
+  var q=$('#fileSearch').value.trim().toLowerCase(),ex=$('#fileExt').value;
+  return R.files.filter(function(f){
+    if(f.dir)return false;
+    if(ex&&f.ext!==ex)return false;
+    if(q&&f.name.toLowerCase().indexOf(q)<0)return false;
+    return true;
+  });
+}
+function renderFiles(){
+  var list=filteredFiles();
+  $('#fileHint').textContent='显示 '+Math.min(fileLimit,list.length)+' / '+list.length+' 个文件';
+  $('#fileBody').innerHTML=list.slice(0,fileLimit).map(function(f){
+    var note=[];
+    if(f.dex)note.push('DEX v'+f.dex.version+' · 类 '+f.dex.classDefs+' · 方法 '+f.dex.methodIds);
+    if(f.error)note.push('读取失败: '+f.error);
+    return '<tr><td style="word-break:break-all">'+esc(f.name)+'</td><td>'+fmt(f.size)+'</td><td>'+fmt(f.compressedSize)+'</td>'+
+      '<td>'+esc(f.method)+'</td><td>'+(f.crcOk===null?'—':(f.crcOk?'<span style="color:var(--ok)">通过</span>':'<span style="color:var(--danger)">异常</span>'))+'</td>'+
+      '<td class="mini">'+esc(note.join(' · '))+'</td></tr>';
+  }).join('')||'<tr><td colspan="6" class="empty">没有匹配的文件</td></tr>';
+  var old=$('#moreFile');if(old)old.remove();
+  if(list.length>fileLimit){
+    var b=document.createElement('button');b.className='btn ghost sm';b.id='moreFile';b.textContent='显示更多（还有 '+(list.length-fileLimit)+' 个）';
+    b.onclick=function(){fileLimit+=300;renderFiles()};
+    $('#fileBody').parentNode.parentNode.appendChild(b);
+  }
+}
+$('#fileSearch').oninput=function(){fileLimit=200;renderFiles()};
+$('#fileExt').onchange=function(){fileLimit=200;renderFiles()};
+function renderPerm(){
+  var m=R.manifest;
+  $('#permN').textContent='('+m.permissions.length+')';
+  $('#permBox').innerHTML=m.permissions.length?m.permissions.map(function(p){return '<span class="pill">'+esc(p)+'</span>'}).join(''):'<div class="empty">未发现权限声明</div>';
+  var names={activity:'Activity',service:'Service',receiver:'Receiver',provider:'Provider'};
+  $('#compBox').innerHTML=Object.keys(names).map(function(k){
+    var arr=m.components[k]||[];
+    return '<div style="margin-bottom:14px"><div style="font-weight:700;margin-bottom:6px">'+names[k]+' <span class="mini">('+arr.length+')</span></div>'+
+      (arr.length?arr.map(function(n){return '<span class="pill">'+esc(n)+'</span>'}).join(''):'<span class="mini">无</span>')+'</div>';
+  }).join('');
+}
+
+/* export */
+$('#exportSel').onchange=function(){if(this.value){exportReport(this.value);this.value=''}};
+function exportReport(type){
+  if(!R)return;
+  var base=(R.meta.fileName||'apk').replace(/\.[^.]+$/,'');
+  if(type==='json'){download(base+'_分析报告.json',JSON.stringify(R,null,2),'application/json;charset=utf-8');toast('JSON 已导出')}
+  else if(type==='csv'){
+    var rows=[['URL','协议','域名','出现次数','标签','来源文件']];
+    R.urls.forEach(function(r){rows.push([r.url,r.scheme,r.host,r.count,r.tags.join('|'),r.files.join('|')])});
+    var csv='\ufeff'+rows.map(function(row){return row.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(',')}).join('\r\n');
+    download(base+'_网址链接.csv',csv,'text/csv;charset=utf-8');toast('CSV 已导出');
+  }
+  else if(type==='txt'){
+    var t=['APK 静态分析报告','='.repeat(50),
+      '文件：'+R.meta.fileName,'大小：'+fmt(R.meta.fileSize),'解析时间：'+R.meta.analyzedAt,
+      '','【应用信息】','包名：'+R.manifest.package,'版本：'+R.manifest.versionName+' ('+R.manifest.versionCode+')',
+      '应用名：'+R.manifest.label,'SDK：'+R.manifest.minSdk+' ~ '+R.manifest.targetSdk,
+      '','【加固检测】',R.packers.length?R.packers.map(function(p){return p.name+' ['+p.confidence+'] '+p.evidence.join(', ')}).join('\n'):'未发现常见加固',
+      '','【统计】','文件数：'+R.stats.fileCount,'DEX：'+R.stats.dexCount,'SO：'+R.stats.soCount,
+      'URL 数：'+R.stats.urlCount,'域名数：'+R.stats.hostCount,'','【网址链接】'];
+    R.urls.forEach(function(r,i){t.push((i+1)+'. '+r.url+'  ['+r.scheme+'] x'+r.count+'  '+r.files.join('、'))});
+    download(base+'_分析报告.txt',t.join('\n'),'text/plain;charset=utf-8');toast('TXT 已导出');
+  }
+  else if(type==='html'){
+    var rowsHtml=R.urls.map(function(r,i){return '<tr><td>'+(i+1)+'</td><td><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.url)+'</a></td><td>'+esc(r.scheme)+'</td><td>'+r.count+'</td><td>'+esc(r.tags.join(', '))+'</td><td>'+esc(r.files.join('、'))+'</td></tr>'}).join('');
+    var h='<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(base)+' APK 分析报告</title><style>body{font-family:system-ui,"Microsoft YaHei";margin:32px;color:#1c2538;background:#fff}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #dce3ef;padding:7px;text-align:left}th{background:#eef3fb}.tag{color:#0a7} h1{font-size:22px} .muted{color:#667} a{color:#1555cc;word-break:break-all}</style></head><body>'+
+      '<h1>APK 静态分析报告</h1><p class="muted">文件：'+esc(R.meta.fileName)+' · '+fmt(R.meta.fileSize)+' · '+esc(R.meta.analyzedAt)+'</p>'+
+      '<h2>应用信息</h2><p>包名 <b>'+esc(R.manifest.package)+'</b>　版本 '+esc(R.manifest.versionName)+' ('+esc(R.manifest.versionCode)+')　SDK '+esc(R.manifest.minSdk)+'~'+esc(R.manifest.targetSdk)+'</p>'+
+      '<h2>加固检测</h2><p>'+(R.packers.length?R.packers.map(function(p){return esc(p.name)}).join('、'):'未发现常见加固')+'</p>'+
+      '<h2>网址链接（'+R.stats.urlCount+'）</h2><table><thead><tr><th>#</th><th>URL</th><th>协议</th><th>次数</th><th>标签</th><th>来源</th></tr></thead><tbody>'+rowsHtml+'</tbody></table>'+
+      '<p class="muted">由 APK 拆壳分析器本地生成 · 仅供学习研究</p></body></html>';
+    download(base+'_分析报告.html',h,'text/html;charset=utf-8');toast('HTML 报告已导出');
+  }
+}
+})();
+</script>
+</body>
+</html>

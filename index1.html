@@ -1,0 +1,2272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APK 拆解分析器 · 离线版</title>
+<meta name="theme-color" content="#0c1015">
+<script>
+/* 主题预置：在首次绘制前挂载 data-theme，避免白屏/黑屏闪烁 */
+(function () {
+  var KEY = 'apk-analyzer-theme', t = null;
+  try { t = localStorage.getItem(KEY); } catch (e) {}
+  /* 默认保持原版深色外观；只有用户手动切过才记住选择 */
+  if (t !== 'light' && t !== 'dark') t = 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', t === 'light' ? '#f4f6fa' : '#0c1015');
+})();
+</script>
+<style>
+/* SECTION: tokens —— 双主题令牌（dark 默认 / light 覆盖） */
+:root{
+  color-scheme:dark;
+  --bg:#0c1015; --bg2:#121820; --bg3:#18202b;
+  --hd1:#101823; --hd2:#0d141d;
+  --line:#25303e; --line2:#314053; --line3:#1b232e; --line4:#161e27;
+  --fg:#dfe7f1; --fg2:#93a4b8; --fg3:#6b7d93;
+  --acc:#37d1a8; --acc2:#4aa8ff; --warn:#ffb547; --bad:#ff6b6b; --ok:#5ad48f; --purple:#b98bff;
+  --hover:#17202b; --hover2:#151f2a; --act-bg:#152230;
+  --input-bg:#0e151d; --filt-bg:#111a24;
+  --btn-bg:#1d2836; --btn-bd:#314053; --btn-bg-h:#25323f; --btn-bd-h:#3f566f;
+  --pri1:#1e6e5c; --pri2:#17544a; --pri-bd:#2b8071; --pri-fg:#d8fff3;
+  --drop-bg:#101823; --drop-bd:#33465c; --drop-hot:#0f2320;
+  --logo-fg:#052a22; --logo2:#1b7f6b;
+  --scroll:#2b3a4d;
+  --pre-bg:#0b1117; --pre-fg:#c8d6e5;
+  --chip-bg:#182430; --chip-act-bg:#1c4a3d; --chip-act-fg:#c9fff0;
+  --toast-bg:#1d2b38; --toast-fg:#d9fff2;
+  --bar-bg:#1d2733; --bar-tr:#18222e; --bar-fill1:#2f8f78; --bar-fill2:#2b6f9e;
+  --pill-bg:#16202b;
+  --hit-bg:#1d1417; --hit-bd:#4a2f2f;
+  --risk-bg:#1c1611;
+  --sig-bg:#111a24;
+  --soft:#122a25; --soft-bd:#2b6b5a;
+  --menu-bg:#151d27; --shadow:0 10px 30px rgba(0,0,0,.5);
+  --tpage-fg:#0e2a1e; --tpage-bg:#5ad48f; --tpage-bd:#5ad48f;
+  --tapi-fg:#bfe0ff; --tapi-bg:#1a3049; --tapi-bd:#2b5474;
+  --tplain-fg:#3a1f00; --tplain-bg:#ffb547; --tplain-bd:#ffb547;
+  --tbad-fg:#ffffff; --tbad-bg:#7e2d2d; --tbad-bd:#a03b3b;
+  --tip-fg:#ffffff; --tip-bg:#8b3fc9; --tip-bd:#a75de0;
+  --tws-fg:#0b2b33; --tws-bg:#4ad2e8; --tws-bd:#4ad2e8;
+  --tdeep-fg:#ffffff; --tdeep-bg:#6b4fa8; --tdeep-bd:#8a6ac4;
+  --tdl-fg:#102a33; --tdl-bg:#67d3ee; --tdl-bd:#67d3ee;
+  --thint-fg:#b98bff; --thint-bd:#4a3b6a;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --r:10px;
+}
+[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f4f6fa; --bg2:#ffffff; --bg3:#f1f4f9;
+  --hd1:#ffffff; --hd2:#fbfcfe;
+  --line:#e3e9f1; --line2:#ccd7e4; --line3:#eef2f7; --line4:#f1f4f9;
+  --fg:#1a2430; --fg2:#4d5c70; --fg3:#8494a8;
+  --acc:#0e9b78; --acc2:#1f6fd0; --warn:#b4760c; --bad:#d34848; --ok:#0f8a5f; --purple:#7a4fd0;
+  --hover:#f5f8fd; --hover2:#f7fafd; --act-bg:#eef7f4;
+  --input-bg:#ffffff; --filt-bg:#f8fafd;
+  --btn-bg:#ffffff; --btn-bd:#d3dce7; --btn-bg-h:#f1f6fc; --btn-bd-h:#a8bacd;
+  --pri1:#12a381; --pri2:#0c8a6c; --pri-bd:#0c8a6c; --pri-fg:#ffffff;
+  --drop-bg:#fbfcfe; --drop-bd:#c6d3e2; --drop-hot:#effcf6;
+  --logo-fg:#ffffff; --logo2:#0a7a63;
+  --scroll:#c3cfdd;
+  --pre-bg:#f7f9fc; --pre-fg:#23303f;
+  --chip-bg:#f2f6fb; --chip-act-bg:#d9f6ec; --chip-act-fg:#076a4f;
+  --toast-bg:#1f2c39; --toast-fg:#e8fff8;
+  --bar-bg:#e9eef5; --bar-tr:#eef2f7; --bar-fill1:#3fae91; --bar-fill2:#5b9bd8;
+  --pill-bg:#f3f7fc;
+  --hit-bg:#fdf5f5; --hit-bd:#f0c9c9;
+  --risk-bg:#fdf7ec;
+  --sig-bg:#f7fafd;
+  --soft:#e8f8f1; --soft-bd:#a9e0c8;
+  --menu-bg:#ffffff; --shadow:0 10px 30px rgba(24,48,80,.14);
+  --tpage-fg:#0b6b45; --tpage-bg:#dcf7e9; --tpage-bd:#a9e5c6;
+  --tapi-fg:#134a7a; --tapi-bg:#e2eefb; --tapi-bd:#b8d5f0;
+  --tplain-fg:#8a5200; --tplain-bg:#fdecca; --tplain-bd:#f2d49b;
+  --tbad-fg:#96201f; --tbad-bg:#fbe2e2; --tbad-bd:#f0bcbc;
+  --tip-fg:#6425a0; --tip-bg:#f0e6fb; --tip-bd:#dcc7f4;
+  --tws-fg:#0a5f70; --tws-bg:#dcf2f7; --tws-bd:#a9e0ea;
+  --tdeep-fg:#4a2e8a; --tdeep-bg:#eae3fb; --tdeep-bd:#d1c4f4;
+  --tdl-fg:#0a5a68; --tdl-bg:#dcf0f6; --tdl-bd:#aadfee;
+  --thint-fg:#6a3fbd; --thint-bd:#dccdf3;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;transition:background-color .2s ease,color .2s ease}
+a{color:var(--acc2);text-decoration:none}
+a:hover{text-decoration:underline}
+button{font-family:inherit;font-size:inherit;cursor:pointer}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:6px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* SECTION: header */
+header{position:sticky;top:0;z-index:30;background:linear-gradient(180deg,var(--hd1),var(--hd2));border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--acc),var(--logo2));display:grid;place-items:center;font-weight:800;color:var(--logo-fg);font-family:var(--mono);flex:none;font-size:11px;letter-spacing:.3px}
+h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.3px}
+.sub{font-size:12px;color:var(--fg3)}
+.badge{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line2);color:var(--fg2);white-space:nowrap}
+.badge.on{color:var(--acc);border-color:var(--soft-bd);background:var(--soft)}
+.hgap{flex:1 1 auto}
+
+/* SECTION: layout */
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;padding:14px;max-width:1560px;margin:0 auto;align-items:start}
+@media(max-width:940px){.layout{grid-template-columns:minmax(0,1fr);padding:10px}}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;transition:background-color .2s ease,border-color .2s ease}
+.card>h3{margin:0;padding:9px 12px;font-size:12.5px;letter-spacing:.6px;color:var(--fg2);background:var(--bg3);border-bottom:1px solid var(--line);text-transform:uppercase;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pad{padding:12px}
+.side{display:flex;flex-direction:column;gap:12px;position:sticky;top:64px}
+@media(max-width:940px){.side{position:static}}
+
+/* SECTION: dropzone */
+#drop{border:1.5px dashed var(--drop-bd);border-radius:var(--r);padding:18px 12px;text-align:center;background:var(--drop-bg);transition:.15s}
+#drop.hot{border-color:var(--acc);background:var(--drop-hot)}
+#drop b{color:var(--acc)}
+#drop .hint{font-size:11.5px;color:var(--fg3);margin-top:6px;line-height:1.5}
+.btn{background:var(--btn-bg);border:1px solid var(--btn-bd);color:var(--fg);padding:7px 12px;border-radius:8px;transition:.15s;white-space:nowrap}
+.btn:hover{background:var(--btn-bg-h);border-color:var(--btn-bd-h)}
+.btn.pri{background:linear-gradient(135deg,var(--pri1),var(--pri2));border-color:var(--pri-bd);color:var(--pri-fg)}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.sm{padding:4px 9px;font-size:12px;border-radius:6px}
+.btn.warn{background:var(--risk-bg);border-color:var(--hit-bd);color:var(--warn)}
+.btnrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.btn.icon{padding:6px 9px;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1}
+.btn.icon svg{width:16px;height:16px;display:block}
+#btnTheme .i-sun{display:none}
+[data-theme="light"] #btnTheme .i-moon{display:none}
+[data-theme="light"] #btnTheme .i-sun{display:block}
+.caret{font-size:9px;opacity:.7;margin-left:2px}
+
+/* SECTION: export menu */
+.menu-wrap{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 7px);min-width:300px;background:var(--menu-bg);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);padding:6px;z-index:60;display:flex;flex-direction:column;gap:2px}
+.menu>button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:none;border:0;text-align:left;color:var(--fg);padding:8px 10px;border-radius:8px;font-size:13px;line-height:1.35;width:100%}
+.menu>button:hover{background:var(--hover)}
+.menu>button span{font-size:11.5px;color:var(--fg3)}
+.menu>button b{color:var(--acc);font-weight:700;font-size:12.5px}
+.menu .sep{height:1px;background:var(--line);margin:4px 2px}
+.menu .mtip{padding:6px 10px 2px;font-size:11px;color:var(--fg3)}
+
+/* SECTION: file list */
+.flist{max-height:38vh;overflow:auto}
+@media(max-width:940px){.flist{max-height:180px}}
+.fitem{padding:8px 10px;border-bottom:1px solid var(--line3);cursor:pointer;display:flex;gap:8px;align-items:center;min-width:0}
+.fitem:hover{background:var(--hover)}
+.fitem.act{background:var(--act-bg);box-shadow:inset 3px 0 0 var(--acc)}
+.fitem .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.fitem .st{font-size:11px;color:var(--fg3);flex:none}
+.fitem.err .st{color:var(--bad)}
+.fitem.done .st{color:var(--ok)}
+
+/* SECTION: progress */
+#prog{display:none;padding:10px 12px}
+.bar{height:5px;background:var(--bar-bg);border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .18s}
+.ptxt{font-size:11.5px;color:var(--fg2);margin-top:6px;font-family:var(--mono);display:flex;justify-content:space-between;gap:8px}
+
+/* SECTION: tabs */
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);background:var(--bg3);padding:0 6px;scrollbar-width:thin}
+.tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--fg2);padding:9px 11px;font-size:13px;white-space:nowrap}
+.tab:hover{color:var(--fg)}
+.tab.act{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+.tab .n{font-size:11px;color:var(--fg3);margin-left:4px;font-family:var(--mono)}
+
+/* SECTION: overview grid */
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:1px;background:var(--line)}
+.kv>div{background:var(--bg2);padding:8px 11px;min-width:0}
+.kv .k{font-size:11px;color:var(--fg3);letter-spacing:.3px}
+.kv .v{font-family:var(--mono);font-size:13px;word-break:break-all;margin-top:2px}
+.kv .v.big{font-size:15px;color:var(--acc);font-weight:600}
+.copy{cursor:pointer;color:var(--fg3);font-size:11px;margin-left:6px;font-family:var(--sans)}
+.copy:hover{color:var(--acc)}
+
+/* SECTION: tags */
+.tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid var(--line2);color:var(--fg2);margin:1px 3px 1px 0;white-space:nowrap;font-family:var(--mono)}
+.tag.page{color:var(--tpage-fg);background:var(--tpage-bg);border-color:var(--tpage-bd);font-weight:700}
+.tag.api{color:var(--tapi-fg);background:var(--tapi-bg);border-color:var(--tapi-bd)}
+.tag.plain{color:var(--tplain-fg);background:var(--tplain-bg);border-color:var(--tplain-bd);font-weight:700}
+.tag.bad{color:var(--tbad-fg);background:var(--tbad-bg);border-color:var(--tbad-bd)}
+.tag.ip{color:var(--tip-fg);background:var(--tip-bg);border-color:var(--tip-bd)}
+.tag.ws{color:var(--tws-fg);background:var(--tws-bg);border-color:var(--tws-bd)}
+.tag.deep{color:var(--tdeep-fg);background:var(--tdeep-bg);border-color:var(--tdeep-bd)}
+.tag.dl{color:var(--tdl-fg);background:var(--tdl-bg);border-color:var(--tdl-bd)}
+.tag.res{color:var(--fg3)}
+.tag.hint{color:var(--thint-fg);border-color:var(--thint-bd)}
+
+/* SECTION: url list */
+.filt{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--filt-bg)}
+.filt input[type=search]{flex:1 1 190px;min-width:140px;background:var(--input-bg);border:1px solid var(--line2);color:var(--fg);padding:7px 10px;border-radius:8px;font-size:13px;font-family:var(--mono)}
+.filt input[type=search]:focus{outline:none;border-color:var(--acc)}
+.filt input[type=search]::placeholder{color:var(--fg3)}
+.chip{background:var(--chip-bg);border:1px solid var(--line2);color:var(--fg2);padding:4px 9px;border-radius:99px;font-size:11.5px;white-space:nowrap}
+.chip.act{background:var(--chip-act-bg);border-color:var(--acc);color:var(--chip-act-fg);font-weight:600}
+.chip .c{opacity:.65;margin-left:3px;font-family:var(--mono)}
+.urllist{max-height:62vh;overflow:auto}
+.urow{display:flex;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line4);align-items:flex-start;min-width:0}
+.urow:hover{background:var(--hover2)}
+.urow .u{flex:1 1 auto;min-width:0;font-family:var(--mono);font-size:12.5px;word-break:break-all;line-height:1.5}
+.urow .u .host{color:var(--acc2)}
+.urow .u .path{color:var(--fg)}
+.urow .m{flex:none;text-align:right;font-size:11px;color:var(--fg3);font-family:var(--mono);max-width:34%}
+.urow .src{color:var(--fg3);font-size:10.5px;word-break:break-all}
+.empty{padding:26px 14px;text-align:center;color:var(--fg3);font-size:13px}
+
+/* SECTION: tables */
+.tw{overflow-x:auto;max-height:60vh}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{background:var(--bg3);color:var(--fg2);text-align:left;padding:7px 10px;font-weight:600;position:sticky;top:0;z-index:2;font-size:11.5px;letter-spacing:.3px;white-space:nowrap;border-bottom:1px solid var(--line)}
+td{padding:6px 10px;border-bottom:1px solid var(--line4);vertical-align:top}
+tr:hover td{background:var(--hover2)}
+td.num,th.num{text-align:right;font-family:var(--mono);white-space:nowrap}
+td.mono,.mono{font-family:var(--mono)}
+td.name{font-family:var(--mono);word-break:break-all;min-width:280px}
+tr.click{cursor:pointer}
+
+/* SECTION: bars */
+.bars{display:flex;flex-direction:column;gap:7px}
+.brow{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) auto;gap:9px;align-items:center;font-size:12px}
+.brow .lb{color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brow .tr{background:var(--bar-tr);border-radius:4px;height:16px;overflow:hidden;min-width:0}
+.brow .tr>i{display:block;height:100%;background:linear-gradient(90deg,var(--bar-fill1),var(--bar-fill2));min-width:2px}
+.brow .vl{font-family:var(--mono);font-size:11.5px;color:var(--fg2);white-space:nowrap}
+
+/* SECTION: sections/grid */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1px;background:var(--line)}
+.grid2>div{background:var(--bg2);padding:9px 11px}
+.pill{display:inline-flex;gap:6px;align-items:center;background:var(--pill-bg);border:1px solid var(--line2);border-radius:7px;padding:4px 8px;margin:2px;font-size:11.5px;font-family:var(--mono);color:var(--fg2)}
+.pill b{color:var(--fg)}
+.hit{border:1px solid var(--hit-bd);background:var(--hit-bg);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.hit .t{color:var(--warn);font-weight:700;font-size:13.5px}
+.sig{border-left:3px solid var(--acc2);padding:6px 10px;background:var(--sig-bg);border-radius:0 6px 6px 0;margin-bottom:6px;font-size:12.5px;color:var(--fg2)}
+.sig.no{border-left-color:var(--line2)}
+.risk{border-left:3px solid var(--warn);background:var(--risk-bg);padding:6px 10px;border-radius:0 6px 6px 0;margin-bottom:6px;font-size:12.5px}
+
+/* SECTION: code */
+pre.code{margin:0;padding:12px;background:var(--pre-bg);color:var(--pre-fg);font-family:var(--mono);font-size:12px;line-height:1.6;overflow:auto;max-height:58vh;white-space:pre;tab-size:2;border-top:1px solid var(--line)}
+.note{font-size:12px;color:var(--fg3);line-height:1.7}
+.note b{color:var(--fg2)}
+hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.hide{display:none!important}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:var(--toast-bg);border:1px solid var(--acc);color:var(--toast-fg);padding:8px 16px;border-radius:8px;font-size:13px;opacity:0;transition:.2s;z-index:99;pointer-events:none;box-shadow:var(--shadow)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.mut{color:var(--fg3)}
+footer{padding:14px 16px 26px;text-align:center;color:var(--fg3);font-size:11.5px;line-height:1.8}
+</style>
+</head>
+<body>
+
+<!-- SECTION: header -->
+<header>
+  <div class="logo">APK</div>
+  <div>
+    <h1>APK 拆解分析器</h1>
+    <div class="sub">上传即秒解析 · 包名/版本/加固/文件统计/全量链接提取</div>
+  </div>
+  <span class="badge on">● 纯本地离线运行</span>
+  <span class="badge">文件不上传 · 不联网</span>
+  <span class="hgap"></span>
+  <div class="btnrow">
+    <button class="btn pri" id="btnPick">选择 APK 文件</button>
+    <div class="menu-wrap">
+      <button class="btn" id="btnExportAll" title="导出当前 APK 的分析报告">导出报告<span class="caret">▼</span></button>
+      <div class="menu hide" id="expMenu">
+        <button data-x="xlsx"><b>Excel 报告（.xlsx）</b><span>9 个工作表 · 双击直接用 Excel / WPS 打开</span></button>
+        <button data-x="csv"><b>CSV 链接清单</b><span>单表 · 已加 BOM，Excel 不乱码</span></button>
+        <div class="sep"></div>
+        <button data-x="json"><b>JSON 完整数据</b><span>给脚本 / 二次处理用</span></button>
+        <button data-x="txt"><b>TXT 纯链接</b><span>一行一条，方便直接粘贴</span></button>
+        <div class="mtip">快捷键：T 切换主题 · E 打开导出菜单</div>
+      </div>
+    </div>
+    <button class="btn icon" id="btnTheme" aria-label="切换白天/黑夜模式" title="切换白天/黑夜模式">
+      <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.2M12 19.8V22M2 12h2.2M19.8 12H22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M19.1 4.9l-1.6 1.6M6.5 17.5l-1.6 1.6"/></svg>
+    </button>
+  </div>
+  <input type="file" id="file" accept=".apk,.ap_,.zip,.xapk,.jar,application/vnd.android.package-archive" multiple class="hide">
+</header>
+
+<div class="layout">
+  <!-- SECTION: sidebar -->
+  <div class="side">
+    <div class="card">
+      <h3>文件队列 <span class="mut" id="fcount"></span></h3>
+      <div class="pad" style="padding-bottom:10px">
+        <div id="drop">
+          <div>拖拽 <b>.apk</b> 到此处</div>
+          <div class="hint">支持多选批量解析<br>解析全部在浏览器内存完成，不发起任何网络请求</div>
+        </div>
+      </div>
+      <div class="flist" id="flist"></div>
+      <div id="prog">
+        <div class="bar"><i id="barFill"></i></div>
+        <div class="ptxt"><span id="pmsg">准备中…</span><span id="ppct">0%</span></div>
+      </div>
+    </div>
+    <div class="card" id="quickcard">
+      <h3>当前包速览</h3>
+      <div class="kv" id="quick"></div>
+    </div>
+    <div class="card">
+      <h3>能力与限制</h3>
+      <div class="pad note">
+        <b>能拆解：</b>包名/版本号/SDK、加固厂商与壳痕迹、第三方 SDK、签名 v1–v4 与证书主体、组件与权限、DeepLink、DEX 类与包结构、文件分类统计、<b>全包网址链接提取</b>（含 UTF-16 资源表、SO 常量、JSON/HTML 配置）。<br>
+        <b>限制：</b>单条目解压后 &gt;24MB 跳过内容扫描；传统 ZIP 加密条目无法解压；只读 Manifest 不执行代码，无法解密被壳加密的字符串；.xapk 只解析其中的 apk 条目。
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION: main -->
+  <div>
+    <div class="card">
+      <div class="tabs" id="tabs"></div>
+      <div id="panel"></div>
+    </div>
+    <div class="card hide" id="welcome" style="margin-top:12px">
+      <h3>使用说明</h3>
+      <div class="pad note">
+        1）把手机上的 APK 传到电脑，拖进左上角虚线框（或点“选择 APK 文件”，可多选）。<br>
+        2）解析完成后默认停在<b>概览</b>；重点看<b>链接提取</b>页 —— 已按“疑似可打开页面 / 接口 / 静态资源 / 明文 HTTP / 内网地址”自动打标签，可搜索、过滤、一键复制。<br>
+        3）<b>导出报告</b>（右上角，快捷键 E）默认导出 <b>.xlsx</b> Excel 报告，含「概览 / 风险与提示 / 链接清单 / 域名清单 / 文件清单 / 权限清单 / 组件清单 / DEX 结构 / SDK 与加固」9 个工作表，双击即可用 Excel 或 WPS 打开；也可选 CSV / JSON / TXT。<br>
+        4）右上角月亮/太阳按钮切换<b>白天 / 黑夜模式</b>（快捷键 T），选择会自动记住。<br>
+        5）本页面双击即可离线打开，断网可用；所有数据只留在你本机内存，关闭页面即消失。
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>APK 拆解分析器 · 单文件离线版 · 解析引擎：ZIP + AXML + DEX + APK Signing Block（自研实现，无第三方依赖）</footer>
+<div id="toast"></div>
+
+<script>
+/* ============ APK 拆解引擎（纯 JS，零依赖，完全离线） ============ */
+(function (global) {
+'use strict';
+
+/* SECTION: util */
+const dv = (u8) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+const u16 = (d, o) => d.getUint16(o, true);
+const u32 = (d, o) => d.getUint32(o, true);
+const i32 = (d, o) => d.getInt32(o, true);
+const u64n = (d, o) => Number(d.getBigUint64(o, true));
+function latin(u8, s, e) {
+  let out = ''; const CH = 8192;
+  for (let i = s; i < e; i += CH) out += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + CH, e)));
+  return out;
+}
+function utf8(u8, s, e) {
+  let s2 = '';
+  for (let i = s; i < e; i++) { const b = u8[i]; if (b === 0) break; s2 += String.fromCharCode(b); }
+  try { return decodeURIComponent(escape(s2)); } catch (err) { return s2; }
+}
+function fmtSize(n) {
+  if (n === null || n === undefined || isNaN(n)) return '-';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(2) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+function entropyOf(u8) {
+  const n = Math.min(u8.length, 1 << 20);
+  if (n <= 0) return 0;
+  const c = new Float64Array(256);
+  for (let i = 0; i < n; i++) c[u8[i]]++;
+  let h = 0;
+  for (let i = 0; i < 256; i++) if (c[i]) { const p = c[i] / n; h -= p * Math.log2(p); }
+  return h;
+}
+
+/* SECTION: sha256 */
+const SHA_K = new Uint32Array([
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+function sha256(u8) {
+  const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+  const len = u8.length, bitlen = len * 8;
+  const withPad = new Uint8Array((((len + 8) >> 6) + 1) * 64);
+  withPad.set(u8); withPad[len] = 0x80;
+  const bv = new DataView(withPad.buffer);
+  bv.setUint32(withPad.length - 8, Math.floor(bitlen / 4294967296), false);
+  bv.setUint32(withPad.length - 4, bitlen >>> 0, false);
+  const blk = new Uint32Array(64);
+  for (let off = 0; off < withPad.length; off += 64) {
+    for (let i = 0; i < 16; i++) blk[i] = bv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(blk[i-15],7)^rotr(blk[i-15],18)^(blk[i-15]>>>3);
+      const s1 = rotr(blk[i-2],17)^rotr(blk[i-2],19)^(blk[i-2]>>>10);
+      blk[i] = (blk[i-16] + s0 + blk[i-7] + s1) >>> 0;
+    }
+    let a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e,6)^rotr(e,11)^rotr(e,25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA_K[i] + blk[i]) >>> 0;
+      const S0 = rotr(a,2)^rotr(a,13)^rotr(a,22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+    }
+    H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+    H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+  }
+  let hex = '';
+  for (let i = 0; i < 8; i++) hex += H[i].toString(16).padStart(8, '0');
+  return hex;
+}
+function rotr(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+
+/* SECTION: inflate (raw DEFLATE) */
+const L_BASE=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+const L_EXTRA=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+const D_BASE=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+const D_EXTRA=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+const CL_ORDER = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+
+/* canonical 码表 -> 前缀树（逐 bit 下行，避免计数表偏移错误） */
+function buildTree(lengths) {
+  const byLen = [];
+  for (let i = 0; i < lengths.length; i++) {
+    const l = lengths[i];
+    if (!l) continue;
+    if (l > 15) throw new Error('deflate 码长越界: ' + l);
+    (byLen[l] || (byLen[l] = [])).push(i);
+  }
+  const root = {};
+  let first = 0;
+  for (let l = 1; l <= 15; l++) {
+    const syms = byLen[l];
+    if (!syms) { first = (first + 0) << 1; continue; }
+    for (let i = 0; i < syms.length; i++) {
+      const code = first + i;
+      let node = root;
+      for (let b = l - 1; b >= 0; b--) {
+        const key = ((code >>> b) & 1) ? 'r' : 'l';
+        if (!node[key]) node[key] = {};
+        node = node[key];
+      }
+      node.s = syms[i];
+    }
+    first = (first + syms.length) << 1;
+  }
+  return root;
+}
+const FIXED_L_TREE = buildTree((() => { const a = new Array(288).fill(8); for (let i = 144; i < 256; i++) a[i] = 9; for (let i = 256; i < 280; i++) a[i] = 7; for (let i = 280; i < 288; i++) a[i] = 8; return a; })());
+const FIXED_D_TREE = buildTree(new Array(30).fill(5));
+
+function inflateRaw(src) {
+  let bp = 0, bitBuf = 0, bitCnt = 0;
+  let out = new Uint8Array(Math.max(4096, Math.min(1 << 21, src.length * 12)));
+  let outLen = 0;
+  const need = (n) => { while (bitCnt < n) { if (bp >= src.length) throw new Error('deflate 数据被截断'); bitBuf |= src[bp++] << bitCnt; bitCnt += 8; } };
+  const bits = (n) => { if (!n) return 0; need(n); const v = bitBuf & ((1 << n) - 1); bitBuf >>>= n; bitCnt -= n; return v; };
+  const ensure = (k) => {
+    if (outLen + k <= out.length) return;
+    let cap = out.length; while (cap < outLen + k) cap *= 2;
+    const nb = new Uint8Array(cap); nb.set(out.subarray(0, outLen)); out = nb;
+  };
+  const decodeSym = (root) => {
+    let node = root;
+    for (let l = 1; l <= 15; l++) {
+      node = bits(1) ? node.r : node.l;
+      if (!node) throw new Error('deflate 霍夫曼码非法');
+      if (node.s !== undefined) return node.s;
+    }
+    throw new Error('deflate 霍夫曼码过长');
+  };
+  const block = (lRoot, dRoot) => {
+    for (;;) {
+      const s = decodeSym(lRoot);
+      if (s < 256) { ensure(1); out[outLen++] = s; continue; }
+      if (s === 256) return;
+      const li = s - 257;
+      if (li >= L_BASE.length) throw new Error('deflate 长度码越界 sym=' + s);
+      const len = L_BASE[li] + bits(L_EXTRA[li]);
+      const di = decodeSym(dRoot);
+      if (di >= D_BASE.length) throw new Error('deflate 距离码越界 sym=' + di);
+      const dist = D_BASE[di] + bits(D_EXTRA[di]);
+      if (dist > outLen) throw new Error('deflate 距离越界 dist=' + dist + ' out=' + outLen);
+      ensure(len);
+      for (let i = 0; i < len; i++) { out[outLen] = out[outLen - dist]; outLen++; }
+    }
+  };
+  for (;;) {
+    const last = bits(1), type = bits(2);
+    if (type === 0) {
+      bitBuf = 0; bitCnt = 0;
+      if (bp + 4 > src.length) throw new Error('deflate stored 块被截断');
+      const l = src[bp] | (src[bp + 1] << 8);
+      const nl = src[bp + 2] | (src[bp + 3] << 8);
+      if (((~l) & 0xffff) !== nl) throw new Error('deflate stored 长度校验失败');
+      bp += 4;
+      ensure(l);
+      if (bp + l > src.length) throw new Error('deflate stored 数据越界');
+      out.set(src.subarray(bp, bp + l), outLen);
+      bp += l; outLen += l;
+    } else if (type === 1) {
+      block(FIXED_L_TREE, FIXED_D_TREE);
+    } else if (type === 2) {
+      const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+      if (hlit > 288 || hdist > 30 || hclen > 19) throw new Error('deflate 动态表头越界');
+      const cl = new Array(19).fill(0);
+      for (let i = 0; i < hclen; i++) cl[CL_ORDER[i]] = bits(3);
+      const clRoot = buildTree(cl);
+      const lens = [];
+      const capAll = hlit + hdist;
+      while (lens.length < capAll) {
+        const s = decodeSym(clRoot);
+        if (s < 16) lens.push(s);
+        else if (s === 16) {
+          if (!lens.length) throw new Error('deflate 重复码无前值');
+          const p = lens[lens.length - 1];
+          const r = 3 + bits(2);
+          for (let i = 0; i < r; i++) lens.push(p);
+        } else if (s === 17) { const r = 3 + bits(3); for (let i = 0; i < r; i++) lens.push(0); }
+        else { const r = 11 + bits(7); for (let i = 0; i < r; i++) lens.push(0); }
+      }
+      const lLens = lens.slice(0, hlit);
+      const dLens = lens.slice(hlit, hlit + hdist);
+      let dRoot;
+      if (dLens.every((x) => !x)) {
+        dRoot = { s: 0 };
+        if (hlit === 288 && lLens[256] === undefined) throw new Error('deflate 缺少结束码');
+      } else dRoot = buildTree(dLens);
+      block(buildTree(lLens), dRoot);
+    } else throw new Error('deflate 块类型非法');
+    if (last) break;
+  }
+  return out.subarray(0, outLen);
+}
+function inflate(d) {
+  if (d[0] === 0x78) return inflateRaw(d.subarray(2));
+  return inflateRaw(d);
+}
+
+/* SECTION: zip */
+function parseZip(u8) {
+  const d = dv(u8);
+  let eocd = -1;
+  const lo = Math.max(0, u8.length - 22 - 66000);
+  for (let i = u8.length - 22; i >= lo; i--) if (u32(d, i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('不是有效的 ZIP/APK（找不到中心目录结束标记 EOCD）');
+  let n = u16(d, eocd + 10), cdOff = u32(d, eocd + 16), cdSize = u32(d, eocd + 12), zip64 = false;
+  if (eocd >= 20 && u32(d, eocd - 20) === 0x07064b50) {
+    const z6 = u64n(d, eocd - 12);
+    if (z6 > 0 && z6 + 56 <= u8.length && u32(d, z6) === 0x06064b50) {
+      n = u64n(d, z6 + 32); cdSize = u64n(d, z6 + 40); cdOff = u64n(d, z6 + 48); zip64 = true;
+    }
+  }
+  const entries = [];
+  let p = cdOff;
+  for (let i = 0; i < n; i++) {
+    if (p + 46 > u8.length || u32(d, p) !== 0x02014b50) break;
+    const flag = u16(d, p + 8), method = u16(d, p + 10);
+    const csize = u32(d, p + 20), usize = u32(d, p + 24);
+    const nl = u16(d, p + 28), el = u16(d, p + 30), cl = u16(d, p + 32);
+    let name;
+    try { name = utf8(u8, p + 46, p + 46 + nl); } catch (err) { name = latin(u8, p + 46, p + 46 + nl); }
+    entries.push({
+      name, method, flag, csize, usize, headerOffset: u32(d, p + 42),
+      crc: u32(d, p + 16), encrypted: !!(flag & 1), dir: name.endsWith('/'),
+      attr: u32(d, p + 38), time: dosTime(u16(d, p + 12), u16(d, p + 14))
+    });
+    p += 46 + nl + el + cl;
+  }
+  if (!entries.length) throw new Error('ZIP 中心目录为空或已损坏');
+  let ecd = null;
+  try {
+    if (cdOff >= 32 && latin(u8, cdOff - 16, cdOff) === 'APK Sig Block 42') {
+      const bl = u64n(d, cdOff - 24);
+      const start = cdOff - bl - 8;
+      if (bl > 16 && start > 0 && start + 16 < cdOff) {
+        let q = start + 8; const ids = [];
+        while (q + 12 <= cdOff - 16) {
+          const len = u64n(d, q); const id = u32(d, q + 8);
+          if (!len || len > cdOff) break;
+          ids.push(id); q += 12 + len;
+        }
+        ecd = { ids, start, size: bl };
+      }
+    }
+  } catch (err) { /* 可选结构，失败不影响主流程 */ }
+  return { entries, eocd, cdOff, zip64, signingBlock: ecd, totalDeclared: n };
+}
+function dosTime(t, dt) {
+  const y = ((dt >> 9) & 0x7f) + 1980, mo = (dt >> 5) & 15, da = dt & 31;
+  const p = (x) => String(x).padStart(2, '0');
+  return y + '-' + p(mo) + '-' + p(da) + ' ' + p((t >> 11) & 31) + ':' + p((t >> 5) & 63) + ':' + p((t & 31) * 2);
+}
+function entryData(u8, e) {
+  const d = dv(u8);
+  const lo = e.headerOffset;
+  if (lo + 30 > u8.length) throw new Error('本地文件头越界');
+  if (u32(d, lo) !== 0x04034b50) throw new Error('本地文件头签名错误');
+  const s = lo + 30 + u16(d, lo + 26) + u16(d, lo + 28);
+  const raw = u8.subarray(s, s + e.csize);
+  if (e.encrypted) throw new Error('条目使用传统 ZIP 加密');
+  if (e.method === 0) return raw;
+  if (e.method === 8) return inflate(raw);
+  throw new Error('不支持的压缩算法 method=' + e.method);
+}
+
+/* SECTION: AXML */
+const RT = { STR: 0x03, FLOAT: 0x04 };
+function parseStringPool(u8, off) {
+  const d = dv(u8);
+  const type = u16(d, off);
+  if (type !== 0x0001) throw new Error('期望字符串池，实际 chunk 0x' + type.toString(16));
+  const size = u32(d, off + 4);
+  const count = u32(d, off + 8), flags = u32(d, off + 16);
+  const stringsStart = off + u32(d, off + 20);
+  const isUtf8 = !!(flags & 0x100);
+  const list = new Array(count).fill('');
+  for (let i = 0; i < count; i++) {
+    const sp = off + 28 + i * 4;
+    if (sp + 4 > u8.length) break;
+    let p = stringsStart + u32(d, sp);
+    if (p >= u8.length) break;
+    try {
+      if (isUtf8) {
+        let n = u8[p]; if (n & 0x80) p += 2; else p += 1;
+        let bl = u8[p]; p += 1;
+        if (bl & 0x80) { bl = ((bl & 0x7f) << 8) | u8[p]; p += 1; }
+        list[i] = utf8(u8, p, Math.min(u8.length, p + bl));
+      } else {
+        let n = u16(d, p); p += 2;
+        if (n & 0x8000) { n = ((n & 0x7fff) << 16) | u16(d, p); p += 2; }
+        let s = '';
+        for (let k = 0; k < n; k++) { const q = p + k * 2; if (q + 1 >= u8.length) break; s += String.fromCharCode(u16(d, q)); }
+        list[i] = s;
+      }
+    } catch (err) { list[i] = ''; }
+  }
+  return { strings: list, size, utf8: isUtf8 };
+}
+function parseAXML(u8) {
+  const d = dv(u8);
+  if (u8.length < 16) throw new Error('AndroidManifest.xml 体积过小');
+  if (u16(d, 0) !== 0x0003) throw new Error('不是二进制 AXML（type=0x' + u16(d, 0).toString(16) + '）');
+  const sp = parseStringPool(u8, 8);
+  const strings = sp.strings;
+  const S = (i) => (i >= 0 && i < strings.length ? strings[i] : '');
+  let off = 8 + sp.size;
+  let resMap = [];
+  const els = [], events = [];
+  let depth = 0, guard = 0;
+  while (off + 8 <= u8.length && guard++ < 200000) {
+    const t = u16(d, off), cs = u32(d, off + 4);
+    if (!cs || off + cs > u8.length) break;
+    if (t === 0x0180) {
+      const cnt = Math.floor((cs - 8) / 4);
+      resMap = new Array(Math.min(cnt, 65535));
+      for (let i = 0; i < resMap.length; i++) resMap[i] = u32(d, off + 8 + i * 4);
+    } else if (t === 0x0102) {
+      /* ResXMLTree_node(16B) + ResXMLTree_attrExt：ns@+0 name@+4 attrStart@+8 attrSize@+10 attrCount@+12 */
+      const ext = off + 16;
+      if (ext + 20 > u8.length) break;
+      const nameIdx = u32(d, ext + 4);
+      const attrStart = u16(d, ext + 8), attrSize = u16(d, ext + 10) || 20, attrCount = u16(d, ext + 12);
+      const abase = ext + attrStart;
+      const attrs = [];
+      for (let i = 0; i < attrCount; i++) {
+        const a = abase + i * attrSize;
+        if (a + 20 > u8.length) break;
+        /* ResXMLTree_attribute：ns@+0 name@+4 rawValue@+8 size/res0/type@+12..15 data@+16 */
+        const aname = u32(d, a + 4), raw = u32(d, a + 8);
+        const dt = u8[a + 15], data = u32(d, a + 16);
+        let val;
+        if (dt === RT.STR) val = S(data);
+        else if (dt === RT.FLOAT) val = +new DataView(u8.buffer, u8.byteOffset + a + 16, 4).getFloat32(0, true).toFixed(4);
+        else if (dt === 0x10) val = i32(d, a + 16);
+        else if (dt === 0x11) val = '0x' + (data >>> 0).toString(16);
+        else if (dt === 0x12) val = data !== 0;
+        else if (raw !== 0xffffffff) val = S(raw);
+        else if (dt === 0x00) val = '';
+        else val = (data >>> 0);
+        const nm = S(aname);
+        const rid = aname < resMap.length ? resMap[aname] : 0;
+        const display = (rid && (rid >>> 24) === 1) ? 'android:' + nm : nm;
+        attrs.push({ name: nm, display, value: val, resId: rid, dataType: dt });
+      }
+      const name = S(nameIdx);
+      els.push({ name, attrs });
+      events.push({ kind: 'start', name, attrs, depth });
+      depth++;
+    } else if (t === 0x0103) {
+      depth = Math.max(0, depth - 1);
+      events.push({ kind: 'end', name: S(u32(d, off + 20)), depth });
+    } else if (t === 0x0100) {
+      events.push({ kind: 'ns', prefix: S(u32(d, off + 16)), uri: S(u32(d, off + 20)), depth });
+    }
+    off += cs;
+  }
+  const lines = ['<?xml version="1.0" encoding="utf-8"?>', '<!-- 由二进制 AXML 反编译：属性名前缀按资源 ID 推断 -->'];
+  for (const ev of events) {
+    const pad = '  '.repeat(ev.depth);
+    if (ev.kind === 'start') {
+      const inner = ev.attrs.map((a) => '\n' + pad + '  ' + a.display + '="' + String(a.value).replace(/"/g, '&quot;') + '"').join('');
+      lines.push(pad + '<' + ev.name + inner + '>');
+    } else if (ev.kind === 'end') lines.push(pad + '</' + ev.name + '>');
+    else lines.push(pad + '<!-- xmlns:' + ev.prefix + '="' + ev.uri + '" -->');
+  }
+  return { strings, elements: els, resMap, xmlText: lines.join('\n') };
+}
+
+/* SECTION: dex */
+function parseDex(u8) {
+  if (latin(u8, 0, 3) !== 'dex') return null;
+  const d = dv(u8);
+  const out = {
+    version: latin(u8, 4, 8).replace(/\0.*$/, ''),
+    checksum: u32(d, 8), size: u32(d, 32),
+    stringIdsSize: u32(d, 0x38), stringIdsOff: u32(d, 0x3c),
+    typeIdsSize: u32(d, 0x40), typeIdsOff: u32(d, 0x44),
+    methodIdsSize: u32(d, 0x58),
+    classDefsSize: u32(d, 0x60), classDefsOff: u32(d, 0x64),
+    classes: []
+  };
+  const cache = new Map();
+  const readStr = (idx) => {
+    if (cache.has(idx)) return cache.get(idx);
+    let v = '';
+    try {
+      let p = u32(d, out.stringIdsOff + idx * 4);
+      let shift = 0, val = 0;
+      for (let i = 0; i < 5; i++) { const b = u8[p++]; val |= (b & 0x7f) << shift; if (!(b & 0x80)) break; shift += 7; }
+      v = utf8(u8, p, Math.min(u8.length, p + val + 4));
+    } catch (err) { v = ''; }
+    cache.set(idx, v);
+    return v;
+  };
+  if (out.stringIdsOff >= u8.length || out.classDefsOff >= u8.length) { out.packages = []; return out; }
+  const pkgCnt = new Map();
+  const lim = Math.min(out.classDefsSize, 300000);
+  for (let i = 0; i < lim; i++) {
+    const o = out.classDefsOff + i * 32;
+    if (o + 32 > u8.length) break;
+    const desc = readStr(u32(d, o));
+    if (!desc) continue;
+    out.classes.push(desc);
+    const m = desc.match(/^L([^;]+)\/[^\/;]+;$/);
+    if (m) {
+      const parts = m[1].split('/');
+      const top = parts.slice(0, Math.min(3, parts.length)).join('/');
+      pkgCnt.set(top, (pkgCnt.get(top) || 0) + 1);
+    }
+  }
+  out.packages = [...pkgCnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40);
+  return out;
+}
+
+/* SECTION: cert */
+function scanCert(u8) {
+  const names = [], times = [];
+  const cap = Math.min(u8.length, 300000);
+  const s = latin(u8, 0, cap);
+  const CN = '\u0006\u0003U\u0004\u0003';
+  let i = 0;
+  while ((i = s.indexOf(CN, i)) >= 0) {
+    const tag = u8[i + CN.length], ln = u8[i + CN.length + 1];
+    if ([0x0c, 0x13, 0x16, 0x17].includes(tag) && ln > 0 && ln < 128 && i + CN.length + 2 + ln <= u8.length) {
+      const v = utf8(u8, i + CN.length + 2, i + CN.length + 2 + ln);
+      if (v && !names.includes(v)) names.push(v);
+    }
+    i += CN.length + 1;
+  }
+  for (let k = 0; k + 15 < cap; k++) {
+    if (u8[k] === 0x17 && u8[k + 1] === 0x0d) {
+      const v = latin(u8, k + 2, k + 14);
+      if (/^\d{12}Z$/.test(v)) times.push(fmtUtc(v));
+    } else if (u8[k] === 0x18 && u8[k + 1] === 0x0f && k + 17 < cap) {
+      const v = latin(u8, k + 2, k + 16);
+      if (/^\d{14}Z$/.test(v)) times.push(fmtUtc(v));
+    }
+  }
+  return { names, times: [...new Set(times)].slice(0, 8) };
+}
+function fmtUtc(v) {
+  return v.slice(2, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6, 8) + ' ' + v.slice(8, 10) + ':' + v.slice(10, 12) + ':' + v.slice(12, 14);
+}
+
+/* SECTION: signatures */
+const PACKERS = [
+  { v: '360 加固（奇安信 Jiagu）', f: ['libjiagu', 'lib360-', 'assets/sdata', 'com/stub/stapp', 'com/qihoo360/security', 'com/qihoo/util', 'libjiaguname', 'lib360log'], s: ['com.stub.StApp', 'com/tiantang/permcenter', 'stapplication'] },
+  { v: '腾讯乐固 / 御安全', f: ['libsecshell', 'libshella', 'libshellx', 'com/tencent/stubshell', 'libtssheriff', 'assets/secor', 'libtpshell'], s: ['com.tencent.stubshell', 'txapplication'] },
+  { v: '百度加固', f: ['libbaiduprotect', 'com/baidu/android/protected', 'libbaidu_'], s: ['com.baidu.protected', 'baiduprotect'] },
+  { v: '阿里乐固（Aliyun）', f: ['libmobisec', 'libalisec', 'com/ali/mobisecenhance'], s: ['com.ali.mobisecenhance', 'mobsec'] },
+  { v: '爱加密（Ijiami）', f: ['libexecmain', 'libexec.so', 'ijiami', 'assets/ijm_lib', 'assets/ijm_file', 'com/ijm', 'libijiami'], s: ['com.ijm', 'ijamiclass'] },
+  { v: '梆梆安全（Bangcle / SecNeo）', f: ['libsecexe', 'libsecmain', 'com/secneo', 'libbcext', 'com/bangcle'], s: ['com.secneo.apkwrapper', 'applicationwrapper'] },
+  { v: '娜迦（Naga）', f: ['libnaga', 'assets/nagas', 'com/naga'], s: ['com.naga', 'nagaapp'] },
+  { v: '迪思普 StaticFree', f: ['libdexhelper', 'libdexhelper_module', 'com/staticfree', 'libprotex'], s: ['com.staticfree'] },
+  { v: '京东加固', f: ['libjdsoft', 'libjdsec', 'com/jd/security'], s: [] },
+  { v: '网易易盾', f: ['libnesec', 'com/netease/netguard'], s: ['com.netease.netguard'] },
+  { v: 'DexProtector', f: ['libdexprotector', 'com/demify'], s: ['com.demify'] },
+  { v: 'VMProtect / Themida 层', f: ['libvmprotect', 'libthemida'], s: [] },
+  { v: '顶象加固', f: ['libdingxiang', 'libdxshell'], s: [] }
+];
+const SDKS = [
+  { n: '腾讯 Bugly 崩溃统计', f: ['com/tencent/bugly', 'libbugly'] },
+  { n: '微信 OpenSDK', f: ['com/tencent/mm/opensdk', 'libwechat'] },
+  { n: '腾讯 MMKV', f: ['com/tencent/mmkv', 'libmmkv'] },
+  { n: '腾讯 X5/TBS WebView', f: ['com/tencent/smtt', 'libmttwebview', 'libx5'] },
+  { n: '友盟 Umeng 统计', f: ['com/umeng', 'libumeng'] },
+  { n: '极光推送 JPush', f: ['cn/jpush', 'libjcore', 'cn/jiguang'] },
+  { n: '个推 Getui', f: ['com/getui', 'libgtc'] },
+  { n: '阿里 ACCS/Agoo 推送', f: ['com/taobao/accs', 'libaccs'] },
+  { n: '支付宝 SDK', f: ['com/alipay/sdk', 'com/alipay/android/app'] },
+  { n: '高德地图', f: ['com/amap/api', 'libamapsdk'] },
+  { n: '百度地图', f: ['com/baidu/mapapi', 'libbmapengine', 'libbaidumap'] },
+  { n: '腾讯定位 / TPush', f: ['com/tencent/android/tpush', 'com/tencent/map'] },
+  { n: 'Firebase / Google Play 服务', f: ['com/google/firebase', 'com/google/android/gms'] },
+  { n: 'OkHttp', f: ['okhttp3', 'com/squareup/okhttp'] },
+  { n: 'Retrofit', f: ['retrofit2', 'com/squareup/retrofit'] },
+  { n: 'Glide 图片库', f: ['com/bumptech/glide'] },
+  { n: 'Facebook Fresco', f: ['com/facebook/imagepipeline', 'libfresco'] },
+  { n: 'Gson', f: ['com/google/gson'] },
+  { n: 'Fastjson', f: ['com/alibaba/fastjson'] },
+  { n: 'GreenDAO', f: ['org/greenrobot/greendao'] },
+  { n: 'Room 持久库', f: ['androidx/room'] },
+  { n: 'RxJava', f: ['io/reactivex', 'rx/observable'] },
+  { n: 'Kotlin 运行时', f: ['kotlin/coroutines', 'kotlin/metadata'] },
+  { n: 'React Native', f: ['com/facebook/react', 'libreactnative', 'libjsc'] },
+  { n: 'Flutter', f: ['io/flutter', 'libflutter', 'libapp.so'] },
+  { n: 'Cocos2d-x', f: ['org/cocos2dx', 'libcocos2dcpp'] },
+  { n: 'Unity 引擎', f: ['com/unity3d', 'libunity', 'assets/bin/data'] },
+  { n: 'Cordova / PhoneGap', f: ['org/apache/cordova', 'assets/www/config.xml'] },
+  { n: 'uni-app（DCloud 5+）', f: ['io/dcloud', 'dcloud_control', 'libweexjsb'] },
+  { n: '穿山甲 Pangle 广告', f: ['com/bytedance/sdk/openadsdk', 'com/pangle'] },
+  { n: '优量汇 GDT 广告', f: ['com/qq/e/ads', 'libgdt'] },
+  { n: '百度移动广告', f: ['com/baidu/mobads'] },
+  { n: 'MobTech 分享/统计', f: ['cn/mob', 'libmobsdk'] },
+  { n: '声网 Agora 音视频', f: ['io/agora', 'libagora'] },
+  { n: '环信 IM', f: ['com/hyphenate'] },
+  { n: '融云 IM', f: ['io/rong'] },
+  { n: '七牛云存储', f: ['com/qiniu'] },
+  { n: '阿里云 OSS', f: ['com/alibaba/sdk/android/oss'] },
+  { n: 'ijkplayer 播放器', f: ['libijksdl', 'tv/danmaku/ijk'] },
+  { n: 'ffmpeg', f: ['libffmpeg', 'tv/danmaku/ffi'] },
+  { n: '腾讯 Mars/Xlog', f: ['com/tencent/mars'] },
+  { n: 'Root / Magisk 相关', f: ['com/topjohnwu', 'eu/chainfire', 'libsu'] },
+  { n: 'Xposed / Frida 痕迹', f: ['de/robv/android/xposed', 'com/frida', 'libfrida'] },
+  { n: 'TalkingData 统计', f: ['com/talkingdata', 'com/tendy/talkingdata'] },
+  { n: '神策数据', f: ['com/sensorsdata/analytics'] },
+  { n: '热云 TrackingIO', f: ['com/trackingio'] },
+  { n: '微信支付 SDK', f: ['com/tencent/wxop'] },
+  { n: 'SQLite 原生库', f: ['libsqlite3'] },
+  { n: 'OpenCV', f: ['org/opencv', 'libopencv_java'] },
+  { n: 'ZXing 扫码', f: ['com/google/zxing'] },
+  { n: 'BouncyCastle 加密库', f: ['org/bouncycastle'] }
+];
+const TLDS = new Set('com net org cn io me co cc tv xyz top club site online live shop store app dev tech info biz mobi asia name pro edu gov int jobs travel tel pub space website link fun wiki world email team network systems media news video photo studio design agency company solutions services today baby icu mondia support page pw tokyo kyoto osaka jp kr hk tw mo sg my th vn in pk ru ua pl cz hu ro bg hr si lt lv ee fi se no dk nl be fr de at ch uk ie es pt gr tr il sa ae za au nz br mx ar cl co pe sk is ca us ac ad af ai al am ao aq as aw ax az ba bb bd bf bh bi bm bn bo bq bt bv bw by bz cd cf cg ci ck cm cr cu cv cw cx cy gb gd ge gf gg gh gi gl gm gn gp gq gs gt gu gw gy hm hn ht im iq ir je jm jo ke kg ki km kn kp kw ky lb lc li lr ls ly ma mc md mh mk ml mn mp mq mr ms mt mu mv mw na nc ne nf ni np nr nu om pa pf pm pn pr ps qa re rs rw sb sc sd sh sj sl sm sn sr ss st sy tc td tf tg tj tk tm tn tt um uy uz va vc ve vg vi vu wf ws ye yt ax'.split(' '));
+
+/* SECTION: url */
+const SCHEME_RE = /\b([a-zA-Z][a-zA-Z0-9+.\-]{1,15}):\/\/([^\s"'`<>()\[\]|\\^,\u0000-\u001f]{0,600})/g;
+const SCHEME_NOHOST = /\b(mailto|tel|sms|smsto|intent|package|javascript|market|weixin|alipays|alipayqr|mqq|mqqwpa|weibosdk|sinaweibo|dingtalk|tbopen|snssdk|kwai|tencent|content)(:[^\s"'`<>|\\^,\u0000-\u001f]{1,400})/gi;
+const DOM_RE = /(?:[a-zA-Z0-9](?:[a-zA-Z0-9_\-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,24}(?:\/[^\s"'`<>\\|^,{}\u0000-\u001f]{0,200})?/g;
+const HTTP16 = /h\u0000t\u0000t\u0000p\u0000s?\u0000:\u0000\/\u0000((?:[\x21-\x7e]\u0000){4,300}?(?=[\u0000\s]|$))/g;
+const NOHOST = new Set(['mailto','tel','sms','smsto','smss','javascript','package','intent','market','weixin','weixincall','alipays','alipayqr','alipayauth','mqq','mqqwpa','mqqzone','mqtts','weibosdk','sinaweibo','sinaweibohd','dingtalk','tbopen','snssdk','kwai','kwaiopensdk','tencent','wtloginmqq','file','content','about','data','geo','cydia','magnet','ed2k','thunder','flashget','qq','weibo','alipay','upwallet','itms-apps','fb','line','tg','zalo','skype','viber','whatsapp','mailto-plain']);
+function cutTail(s) { return s.replace(/[.,;:!?'"\)\]}>]+$/g, ''); }
+function isIp(h) { return /^(\d{1,3}\.){3}\d{1,3}$/.test(h) || (/^\[?[0-9a-fA-F:]+\]?$/.test(h) && h.includes(':')); }
+function rootTld(h) {
+  if (!h) return false;
+  const m = h.split(':')[0].match(/\.([a-zA-Z]{2,24})$/);
+  if (!m) return false;
+  return TLDS.has(m[1].toLowerCase());
+}
+function isInternal(h) {
+  if (/^(127\.|10\.|192\.168\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || h === 'localhost' || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
+  return /\.local$|\.lan$|\.internal$/.test(h);
+}
+function classifyUrl(url) {
+  const t = [], L = url.toLowerCase();
+  if (/^https?:\/\//.test(L)) {
+    if (/\.html?$|\.php(\?|$)|\.aspx?(\?|$)|\.jsp(\?|$)|\.wap$|\/h5\/|\/web\/|\/share\/|\/activity\/|\/topic\/|\/detail\/|\/page\/|\/index$|\/index\?/.test(L)) t.push('疑似页面');
+    if (/\/api\/|\/v\d+\/|\.json\b|\/graphql|\/rest\/|\/svc\//.test(L)) t.push('接口');
+    if (/^http:\/\//.test(L)) t.push('明文HTTP');
+    if (/%[sd@]|\$\{|\{\{|__url__|\[x\]/.test(url)) t.push('参数占位');
+    if (/\.(apk|ipa|zip|rar|so|dex|bin|jks|keystore)(\?|$)/.test(L)) t.push('下载直链');
+    if (/\.(png|jpg|jpeg|gif|webp|svg|mp4|mp3|m3u8|pdf|txt|js|css|woff2?)(\?|$)/.test(L)) t.push('静态资源');
+    if (/[?&](token|key|secret|sign|password|pwd|auth|uid|openid)=/.test(L)) t.push('含敏感参数');
+  }
+  if (/^wss?:\/\//.test(L)) t.push('WebSocket');
+  if (/^(weixin|alipay|mqq|qq|tbopen|openapp\.johnny|snssdk|kwai|dingtalk|tencent|weibosdk|sinaweibo|itms-apps|market|intent)/.test(L)) t.push('第三方唤起');
+  if (/^(file|content|javascript|tel|sms|mailto|smsto):/i.test(L)) t.push('本地/协议调用');
+  return t;
+}
+class UrlAgg {
+  constructor() { this.map = new Map(); this.order = []; }
+  add(raw, file, kind) {
+    let url = cutTail(String(raw || '').trim());
+    if (!url || /\s/.test(url)) return;
+    if (url.length > 600) url = url.slice(0, 600);
+    if (url.startsWith('//')) url = 'http:' + url;
+    let host = '', proto = '';
+    const m = url.match(/^([a-zA-Z][a-zA-Z0-9+.\-]*):\/\/([^\/?#]*)/);
+    if (m) { proto = m[1].toLowerCase(); host = m[2].toLowerCase().split('@').pop().split(':')[0]; }
+    else {
+      const m2 = url.match(/^([a-zA-Z][a-zA-Z0-9+.\-]*):(.+)$/);
+      if (m2) proto = m2[1].toLowerCase();
+      else if (kind === 'domain') { proto = '裸域名'; host = url.toLowerCase().split('/')[0].split(':')[0]; }
+    }
+    if (!NOHOST.has(proto)) {
+      if (host && !rootTld(host) && !isIp(host)) return;
+      if (!host && kind !== 'domain' && !/^\w+:/.test(url)) return;
+      if (kind === 'domain' && !rootTld(host) && !isIp(host)) return;
+    } else if (!host) {
+      const seg = url.split('://')[1] || url.split(':').slice(1).join(':');
+      host = (seg || '').split(/[\/?#]/)[0].slice(0, 40);
+    }
+    if (host && host.length > 240) return;
+    if (host && host.split('.').length > 8) return;
+    const key = url.toLowerCase();
+    let it = this.map.get(key);
+    if (!it) {
+      it = { url, proto, host, kind: kind || 'url', count: 0, files: new Set(), tags: classifyUrl(url) };
+      this.map.set(key, it); this.order.push(it);
+    }
+    it.count++;
+    if (it.files.size < 6) it.files.add(file);
+    return it;
+  }
+  list() { return this.order.slice(); }
+}
+function utf16Scan(u8, cap) {
+  const parts = [];
+  let s = '';
+  for (let i = 0; i + 1 < cap; i += 2) {
+    const lo = u8[i], hi = u8[i + 1];
+    s += (hi === 0 && lo >= 0x20 && lo < 0x7f) ? String.fromCharCode(lo) : '\u0000';
+    if (s.length >= 65536) { parts.push(s); s = ''; }
+  }
+  parts.push(s);
+  return parts.join('');
+}
+function scanBytes(u8, name, agg, maxBytes) {
+  const cap = Math.min(u8.length, maxBytes || 12 << 20);
+  const text = latin(u8, 0, cap);
+  let m;
+  SCHEME_RE.lastIndex = 0;
+  while ((m = SCHEME_RE.exec(text))) {
+    if (!m[2] && !/^(file|content)/i.test(m[1])) continue;
+    agg.add(m[1] + '://' + m[2], name, 'url');
+  }
+  SCHEME_NOHOST.lastIndex = 0;
+  while ((m = SCHEME_NOHOST.exec(text))) agg.add(m[1].toLowerCase() + m[2], name, 'url');
+  DOM_RE.lastIndex = 0;
+  while ((m = DOM_RE.exec(text))) {
+    const pre = text.charAt(m.index - 1);
+    if (pre && /[a-zA-Z0-9_.\-@%]/.test(pre)) continue;
+    agg.add(m[0], name, 'domain');
+  }
+  if (cap <= 6 << 20) {
+    const t2 = utf16Scan(u8, cap);
+    DOM_RE.lastIndex = 0;
+    while ((m = DOM_RE.exec(t2))) {
+      const pre = t2.charAt(m.index - 1);
+      if (pre && /[a-zA-Z0-9_.\-@%]/.test(pre)) continue;
+      agg.add(m[0], name, 'domain');
+    }
+    HTTP16.lastIndex = 0;
+    while ((m = HTTP16.exec(t2))) {
+      const v = m[1].replace(/\u0000/g, '');
+      if (v) agg.add('http://' + cutTail(v), name, 'url');
+    }
+  }
+}
+
+/* SECTION: analyze */
+const CAT = (n) => {
+  if (/AndroidManifest\.xml$/i.test(n)) return '清单';
+  if (/^classes\d*\.dex$/i.test(n)) return 'DEX 代码';
+  if (/^lib\/armeabi-v7a\//.test(n)) return 'SO armeabi-v7a';
+  if (/^lib\/arm64-v8a\//.test(n)) return 'SO arm64-v8a';
+  if (/^lib\/x86_64\//.test(n)) return 'SO x86_64';
+  if (/^lib\/x86\//.test(n)) return 'SO x86';
+  if (/^lib\//.test(n)) return 'SO 其他ABI';
+  if (/^assets\//i.test(n)) return 'Assets';
+  if (/^res\//i.test(n)) return 'Res 资源';
+  if (/^META-INF\//i.test(n)) return 'META-INF';
+  if (/resources\.arsc$/i.test(n)) return '资源表 arsc';
+  if (/^kotlin\//.test(n)) return 'Kotlin 元数据';
+  return '其他';
+};
+const extOf = (n) => { const m = n.match(/\.([A-Za-z0-9]{1,6})$/); return m ? '.' + m[1].toLowerCase() : '无扩展名'; };
+const yield0 = () => new Promise((r) => setTimeout(r, 0));
+
+async function analyze(u8, name, onStep) {
+  const t0 = Date.now();
+  const step = (t, p) => { if (onStep) onStep(t, p); };
+  const rep = {
+    file: { name, size: u8.length, sha256: '', shaMs: 0 },
+    zip: {}, manifest: {}, stats: {}, packer: { hits: [], signals: [] }, sdks: [],
+    urls: { list: [], hosts: [], files: [] }, dex: [], cert: {}, warnings: [], xml: '', ms: 0
+  };
+  step('计算 SHA-256 指纹', 4);
+  const hs = Date.now();
+  try { rep.file.sha256 = sha256(u8); } catch (err) { rep.warnings.push('SHA-256 计算失败：' + err.message); }
+  rep.file.shaMs = Date.now() - hs;
+
+  step('解析 ZIP 结构', 10);
+  let zip;
+  try { zip = parseZip(u8); } catch (err) { rep.error = err.message; rep.ms = Date.now() - t0; return rep; }
+  const V2 = { 0x7109871a: 'v2', 0xf05368c0: 'v3', 0x1b93ad61: 'v3.1', 0x42726577: 'v4' };
+  const schemes = zip.signingBlock ? zip.signingBlock.ids.map((i) => V2[i]).filter(Boolean) : [];
+  rep.zip = {
+    entries: zip.entries.length, declared: zip.totalDeclared, zip64: zip.zip64,
+    truncated: zip.entries.length < zip.totalDeclared,
+    sigBlockPresent: !!zip.signingBlock, schemes
+  };
+
+  const agg = new UrlAgg();
+  const byCat = new Map(), byExt = new Map(), abi = new Map();
+  let totalU = 0, totalC = 0, encN = 0, scanned = 0, scannedBytes = 0;
+  const skipped = [], v1files = [];
+  const list = zip.entries.filter((e) => !e.dir);
+  const entries = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    const cat = CAT(e.name);
+    totalU += e.usize; totalC += e.csize;
+    if (e.encrypted) encN++;
+    const cc = byCat.get(cat) || { n: 0, u: 0, c: 0 }; cc.n++; cc.u += e.usize; cc.c += e.csize; byCat.set(cat, cc);
+    const ex = extOf(e.name); const ec = byExt.get(ex) || { n: 0, u: 0 }; ec.n++; ec.u += e.usize; byExt.set(ex, ec);
+    const am = e.name.match(/^lib\/([^/]+)\//);
+    if (am) { const a = abi.get(am[1]) || { n: 0, u: 0 }; a.n++; a.u += e.usize; abi.set(am[1], a); }
+    if (/^META-INF\/.+\.(RSA|DSA|EC|EC_RSA|SF|MF)$/i.test(e.name)) v1files.push(e.name);
+
+    let data = null, derr = '';
+    const want = !e.encrypted && e.usize <= (24 << 20);
+    if (want) { try { data = entryData(u8, e); } catch (err) { derr = err.message; } }
+    else { derr = e.encrypted ? '条目加密' : '解压后超过 24MB，跳过内容扫描'; if (!e.encrypted) skipped.push(e.name); }
+
+    if (data) {
+      if (/\.so$|\.jar$/i.test(e.name) || /^assets\/.+\.(dat|bin|jar|apk|zip|enc|so)$/i.test(e.name)) e.entropy = +entropyOf(data).toFixed(2);
+      if (/^classes\d*\.dex$/i.test(e.name)) {
+        const dx = parseDex(data);
+        if (dx) {
+          rep.dex.push({
+            name: e.name, version: dx.version, classes: dx.classes.length, classDefs: dx.classDefsSize,
+            types: dx.typeIdsSize, strings: dx.stringIdsSize, methods: dx.methodIdsSize, size: e.usize,
+            entropy: +entropyOf(data).toFixed(2), packages: dx.packages, sample: dx.classes.slice(0, 400),
+            invalid: !dx.classes.length
+          });
+        } else {
+          rep.dex.push({ name: e.name, classes: 0, size: e.usize, entropy: +entropyOf(data).toFixed(2), invalid: true, packages: [] });
+          rep.warnings.push(e.name + ' 声明为 DEX 但缺少合法结构，可能已被壳加密。');
+        }
+        scanBytes(data, e.name, agg);
+      } else if (/AndroidManifest\.xml$/i.test(e.name)) {
+        try {
+          const ax = parseAXML(data);
+          rep.manifest.raw = ax; rep.xml = ax.xmlText;
+        } catch (err) {
+          const txt = latin(data, 0, Math.min(data.length, 600000));
+          if (/<manifest[\s>]/.test(txt)) { rep.xml = txt; rep.warnings.push('AndroidManifest.xml 是明文 XML（非标准二进制 AXML），已直接读取文本。'); }
+          else rep.warnings.push('AndroidManifest.xml 解析失败：' + err.message);
+        }
+        scanBytes(data, e.name, agg);
+      } else {
+        scanBytes(data.subarray(0, 12 << 20), e.name, agg);
+        scanned++; scannedBytes += Math.min(data.length, 12 << 20);
+      }
+    }
+    entries.push({
+      name: e.name, u: e.usize, c: e.csize, m: e.method, cat, time: e.time, err: derr,
+      ent: e.entropy, enc: e.encrypted
+    });
+    if (i % 60 === 0) { step('扫描条目 ' + (i + 1) + ' / ' + list.length, 10 + Math.floor(72 * i / list.length)); await yield0(); }
+  }
+  rep.entries = entries;
+
+  step('整理清单与组件信息', 84);
+  buildManifest(rep);
+  if (!rep.manifest.package) rep.warnings.push('未读到包名：清单可能被壳加密，或该文件不是标准 Android APK。');
+
+  step('解析签名与证书', 88);
+  rep.cert = { v1Files: v1files, v1: v1files.some((f) => /\.(RSA|DSA|EC|EC_RSA)$/i.test(f)), schemes, certs: [] };
+  for (const f of v1files.filter((x) => /\.(RSA|DSA|EC|EC_RSA)$/i.test(x)).slice(0, 3)) {
+    const ent = zip.entries.find((x) => x.name === f);
+    if (!ent) continue;
+    try {
+      const c = scanCert(entryData(u8, ent));
+      rep.cert.certs.push({ file: f, names: c.names.slice(0, 24), times: c.times });
+    } catch (err) { rep.warnings.push('证书解析失败 ' + f + '：' + err.message); }
+  }
+
+  step('比对加固与壳特征', 91);
+  const hay = (list.map((e) => e.name).join('\n') + '\n' +
+    rep.dex.map((d) => (d.sample || []).join('\n')).join('\n') + '\n' + (rep.xml || '')).toLowerCase();
+  for (const p of PACKERS) {
+    const hits = [...p.f, ...(p.s || [])].filter((x) => hay.includes(x.toLowerCase()));
+    if (hits.length) rep.packer.hits.push({ v: p.v, evidence: [...new Set(hits)].slice(0, 6), score: hits.length });
+  }
+  rep.packer.hits.sort((a, b) => b.score - a.score);
+  const encDex = rep.dex.filter((d) => d.invalid || (d.entropy > 7.4 && d.size > 200000));
+  if (encDex.length) rep.packer.signals.push('存在高熵或结构非法的 DEX：' + encDex.map((d) => d.name + '（H=' + d.entropy + '）').join('、') + ' —— 代码段疑似被加密或抽取');
+  const totalCls = rep.dex.reduce((s, d) => s + d.classes, 0);
+  if (rep.dex.length && totalCls === 0) rep.packer.signals.push('所有 classes.dex 都解析不出类定义，基本可确定被加壳（或不是标准 APK）');
+  else if (totalCls && totalCls <= 12) rep.packer.signals.push('全包可枚举类仅 ' + totalCls + ' 个，远低于正常应用规模，符合壳加载器特征');
+  const pkgTop = ((rep.dex[0] && rep.dex[0].packages) || []).map((p) => p[0].replace(/\//g, '.'));
+  if (rep.manifest.package && pkgTop.length) {
+    const pk = rep.manifest.package.toLowerCase();
+    if (!pkgTop.some((p) => { const l = p.toLowerCase(); return l.startsWith(pk) || pk.startsWith(l); }))
+      rep.packer.signals.push('代码包前缀（' + pkgTop.slice(0, 3).join('、') + '）与包名 ' + rep.manifest.package + ' 不一致 —— 典型壳或改名');
+  }
+  const hid = list.filter((e) => /(^assets\/|^[^/]+\.(dat|bin|jar|zip|apk|so)$)/i.test(e.name) && e.entropy >= 7.2);
+  if (hid.length) rep.packer.signals.push('高熵（≥7.2）可疑载荷 ' + hid.length + ' 个：' + hid.slice(0, 5).map((x) => x.name).join('、'));
+  if (!rep.packer.hits.length && !rep.packer.signals.length) rep.packer.signals.push('未命中已知加固厂商特征，DEX 类结构正常 —— 大概率未加固或使用了未收录的壳');
+
+  step('识别第三方 SDK', 94);
+  for (const s of SDKS) {
+    const h = s.f.filter((f) => hay.includes(f.toLowerCase()));
+    if (h.length) rep.sdks.push({ n: s.n, evidence: h.slice(0, 3) });
+  }
+
+  step('汇总链接与统计', 97);
+  rep.urls.list = agg.list().sort((a, b) => (b.kind === 'url') - (a.kind === 'url') || b.count - a.count);
+  rep.urls.list.forEach((x) => { x.files = [...x.files]; });
+  const hostMap = new Map();
+  for (const it of rep.urls.list) {
+    if (!it.host) continue;
+    const h = hostMap.get(it.host) || { host: it.host, count: 0, urls: 0, plain: false, ip: isIp(it.host), internal: isInternal(it.host), tags: new Set() };
+    h.count += it.count; h.urls++;
+    if (/^http:\/\//i.test(it.url)) h.plain = true;
+    it.tags.forEach((t) => h.tags.add(t));
+    hostMap.set(it.host, h);
+  }
+  rep.urls.hosts = [...hostMap.values()].map((h) => ({ host: h.host, count: h.count, urls: h.urls, plain: h.plain, ip: h.ip, internal: h.internal, tags: [...h.tags] })).sort((a, b) => b.count - a.count);
+  const fm = new Map();
+  for (const it of rep.urls.list) for (const f of it.files) fm.set(f, (fm.get(f) || 0) + 1);
+  rep.urls.files = [...fm.entries()].map(([f, n]) => ({ file: f, n })).sort((a, b) => b.n - a.n).slice(0, 200);
+  rep.stats = {
+    files: list.length, dirs: zip.entries.length - list.length,
+    uncompressed: totalU, compressed: totalC,
+    ratio: totalU ? (100 * totalC / totalU).toFixed(1) + '%' : '-',
+    encEntries: encN, scannedFiles: scanned, scannedBytes,
+    skipped: skipped.slice(0, 80), skippedN: skipped.length,
+    byCat: [...byCat.entries()].map(([k, v]) => ({ k, n: v.n, u: v.u, c: v.c })).sort((a, b) => b.u - a.u),
+    byExt: [...byExt.entries()].map(([k, v]) => ({ k, n: v.n, u: v.u })).sort((a, b) => b.n - a.n).slice(0, 30),
+    abi: [...abi.entries()].map(([k, v]) => ({ k, n: v.n, u: v.u })).sort((a, b) => b.u - a.u),
+    top: list.slice().sort((a, b) => b.usize - a.usize).slice(0, 20).map((e) => ({ name: e.name, u: e.usize, c: e.csize, ent: e.entropy })),
+    urlTotal: rep.urls.list.length,
+    urlSchemed: rep.urls.list.filter((x) => x.kind === 'url').length,
+    urlWeb: rep.urls.list.filter((x) => /^https?:\/\//i.test(x.url) || x.kind === 'domain').length,
+    urlPage: rep.urls.list.filter((x) => x.tags.indexOf('疑似页面') >= 0).length,
+    urlPlain: rep.urls.list.filter((x) => x.tags.indexOf('明文HTTP') >= 0).length,
+    urlInternal: rep.urls.list.filter((x) => x.host && isInternal(x.host)).length,
+    domains: rep.urls.hosts.length
+  };
+  rep.ms = Date.now() - t0;
+  step('完成', 100);
+  return rep;
+}
+function buildManifest(rep) {
+  const raw = rep.manifest.raw, M = rep.manifest;
+  if (!raw) { M.strings = []; M.permissions = []; M.components = {}; M.schemes = []; M.risk = ['未能反编译 AndroidManifest.xml']; return; }
+  const els = raw.elements;
+  const find = (tag, attr) => {
+    for (const e of els) if (e.name === tag) { const a = e.attrs.find((a) => a.name === attr); if (a) return a.value; }
+    return null;
+  };
+  const all = (tag, attr) => {
+    const o = [];
+    for (const e of els) if (e.name === tag) { const a = e.attrs.find((a) => a.name === attr); if (a && String(a.value)) o.push(String(a.value)); }
+    return [...new Set(o)];
+  };
+  M.package = find('manifest', 'package') || '';
+  M.versionName = find('manifest', 'versionName');
+  M.versionCode = find('manifest', 'versionCode');
+  M.installLocation = find('manifest', 'installLocation');
+  M.minSdk = find('uses-sdk', 'minSdkVersion');
+  M.targetSdk = find('uses-sdk', 'targetSdkVersion');
+  M.compileSdk = find('manifest', 'compileSdkVersion');
+  M.appLabel = find('application', 'label');
+  M.appName = find('application', 'name');
+  M.debuggable = find('application', 'debuggable');
+  M.allowBackup = find('application', 'allowBackup');
+  M.usesCleartext = find('application', 'usesCleartextTraffic');
+  M.largeHeap = find('application', 'largeHeap');
+  M.networkConfig = find('application', 'networkSecurityConfig');
+  M.icon = find('application', 'icon');
+  M.theme = find('application', 'theme');
+  M.extractNativeLibs = find('application', 'extractNativeLibs');
+  M.supportsRtl = find('application', 'supportsRtl');
+  M.permissions = all('uses-permission', 'name');
+  M.permissionsLib = all('uses-permission-library', 'name');
+  M.features = all('uses-feature', 'name');
+  M.libs = all('uses-library', 'name');
+  const comp = {}, exported = [], launches = [], schemes = new Set();
+  for (const e of els) {
+    if (['activity', 'service', 'receiver', 'provider', 'activity-alias'].includes(e.name)) {
+      const nm = String((e.attrs.find((a) => a.name === 'name') || {}).value || '(匿名)');
+      const ex = String((e.attrs.find((a) => a.name === 'exported') || {}).value);
+      const pr = (e.attrs.find((a) => a.name === 'permission') || {}).value;
+      comp[e.name] = (comp[e.name] || 0) + 1;
+      if (ex === 'true') exported.push({ tag: e.name, name: nm, permission: pr ? String(pr) : '' });
+      if (e.name === 'activity' && /launch|main|entry|splash|index|home/i.test(nm)) launches.push(nm);
+    }
+    if (e.name === 'data') {
+      const s = (e.attrs.find((a) => a.name === 'scheme') || {}).value;
+      const ho = (e.attrs.find((a) => a.name === 'host') || {}).value;
+      const po = (e.attrs.find((a) => a.name === 'port') || {}).value;
+      const pa = (e.attrs.find((a) => a.name === 'pathPrefix') || e.attrs.find((a) => a.name === 'path') || {}).value;
+      if (s) schemes.add(String(s) + '://' + (ho || '') + (po ? ':' + po : '') + (pa || ''));
+    }
+    if (e.name === 'meta-data') {
+      const k = (e.attrs.find((a) => a.name === 'name') || {}).value;
+      const v = (e.attrs.find((a) => a.name === 'value') || {}).value;
+      if (k && /^https?:\/\//i.test(String(v || ''))) schemes.add('[meta ' + k + '] ' + v);
+    }
+  }
+  M.components = comp;
+  M.exported = exported.slice(0, 500);
+  M.exportedN = exported.length;
+  M.launchGuess = launches.slice(0, 12);
+  M.schemes = [...schemes];
+  M.intentFilters = els.filter((e) => e.name === 'intent-filter').length;
+  M.metaNames = all('meta-data', 'name').slice(0, 400);
+  M.elementCount = els.length;
+  M.strings = raw.strings.slice();
+  M.risk = [];
+  const truthy = (v) => v === true || String(v) === 'true';
+  if (truthy(M.debuggable)) M.risk.push('android:debuggable=true —— 可直接挂调试器，正式包不应出现');
+  if (truthy(M.allowBackup)) M.risk.push('allowBackup=true —— 可通过 adb backup 导出应用数据');
+  if (truthy(M.usesCleartext)) M.risk.push('usesCleartextTraffic=true —— 允许明文 HTTP，流量可被窃听');
+  if (M.exportedN) M.risk.push(M.exportedN + ' 个组件 exported=true，其中 ' + exported.filter((x) => !x.permission).length + ' 个未声明权限保护，可被外部应用直接拉起');
+  if (Number(M.minSdk) && Number(M.minSdk) < 21) M.risk.push('minSdk=' + M.minSdk + '，兼容到 5.0 以下老系统，通常安全基线较松');
+  if (!M.risk.length) M.risk.push('清单层未发现上述常见风险项');
+}
+
+global.ApkEngine = {
+  analyze, parseZip, entryData, parseAXML, parseStringPool, inflateRaw, sha256,
+  fmtSize, UrlAgg, entropyOf, scanBytes, PACKERS, SDKS, CAT
+};
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+/* SECTION: app state */
+(function () {
+'use strict';
+const E = globalThis.ApkEngine;
+const S = { items: [], cur: -1, tab: 'ov', fq: '', ftag: 'all', flimit: 400, fileq: '', filecat: 'all' };
+const $ = (id) => document.getElementById(id);
+
+function el(tag, cls, txt) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (txt !== undefined && txt !== null) n.textContent = String(txt);
+  return n;
+}
+function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+function toast(m) {
+  const t = $('toast'); t.textContent = m; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1600);
+}
+function copyText(txt, label) {
+  const done = () => toast('已复制' + (label ? '：' + label : ''));
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done, () => fb());
+  else fb();
+  function fb() {
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，请手动选择文本'); }
+    ta.remove();
+  }
+}
+function download(name, text, mime) {
+  const b = new Blob(['\ufeff' + text], { type: (mime || 'text/plain') + ';charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+}
+function q(v) { return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+/* 不带 BOM：给 JSON / XML 这类严格格式用（BOM 会让 JSON.parse 报错） */
+function downloadNoBom(name, text, mime) {
+  const b = new Blob([text], { type: (mime || 'text/plain') + ';charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+}
+const fmt = (n) => E.fmtSize(n);
+
+/* SECTION: file intake */
+function addFiles(fl) {
+  const arr = Array.from(fl || []);
+  if (!arr.length) return;
+  arr.forEach((f) => {
+    const it = { name: f.name, size: f.size, file: f, rep: null, status: '排队中', err: '' };
+    S.items.push(it);
+    runItem(S.items.length - 1);
+  });
+  if (S.cur < 0) select(0);
+  renderList();
+}
+async function runItem(i) {
+  const it = S.items[i];
+  it.status = '解析中';
+  renderList();
+  showProg('读取文件…', 2);
+  try {
+    const u8 = new Uint8Array(await it.file.arrayBuffer());
+    it.rep = await E.analyze(u8, it.name, (msg, pct) => showProg(it.name + ' · ' + msg, pct));
+    it.status = it.rep.error ? '失败' : '完成';
+    if (it.rep.error) it.err = it.rep.error;
+  } catch (e) {
+    it.status = '失败'; it.err = e.message || String(e);
+    it.rep = { error: it.err, file: { name: it.name, size: it.size }, urls: { list: [], hosts: [] }, stats: {}, manifest: {}, packer: { hits: [], signals: [] }, sdks: [], dex: [], cert: {}, entries: [], warnings: [], xml: '' };
+  }
+  if (it.rep && !it.rep.file.shaMs) it.rep.file.shaMs = 0;
+  hideProg();
+  renderList();
+  if (S.cur === i) renderAll();
+}
+function showProg(msg, pct) {
+  $('prog').style.display = 'block';
+  $('pmsg').textContent = msg;
+  $('ppct').textContent = Math.round(pct) + '%';
+  $('barFill').style.width = Math.max(2, Math.min(100, pct)) + '%';
+}
+function hideProg() { $('prog').style.display = 'none'; $('barFill').style.width = '0%'; }
+
+function renderList() {
+  const box = clear($('flist'));
+  $('fcount').textContent = S.items.length ? S.items.length + ' 个' : '';
+  S.items.forEach((it, i) => {
+    const row = el('div', 'fitem' + (i === S.cur ? ' act' : '') + (it.status === '完成' ? ' done' : it.status === '失败' ? ' err' : ''));
+    const nm = el('span', 'nm', it.name); nm.title = it.name;
+    row.appendChild(nm);
+    row.appendChild(el('span', 'st', it.err ? '失败' : it.status));
+    row.appendChild(el('span', 'st', fmt(it.size)));
+    row.onclick = () => select(i);
+    box.appendChild(row);
+  });
+  $('welcome').classList.toggle('hide', S.items.length > 0);
+}
+function select(i) { S.cur = i; renderList(); renderAll(); }
+const cur = () => (S.cur >= 0 ? S.items[S.cur] : null);
+const rep = () => { const c = cur(); return c && c.rep ? c.rep : null; };
+
+/* SECTION: tabs */
+const TABS = [
+  ['ov', '概览'], ['url', '链接提取'], ['host', '域名分析'], ['file', '文件分析'],
+  ['stat', '数量统计'], ['pack', '加固检测'], ['comp', '组件与权限'], ['sdk', 'SDK 与 DEX'], ['xml', '清单 XML']
+];
+function renderTabs() {
+  const box = clear($('tabs'));
+  const r = rep();
+  TABS.forEach(([k, label]) => {
+    const b = el('button', 'tab' + (S.tab === k ? ' act' : ''));
+    b.appendChild(document.createTextNode(label));
+    if (r) {
+      let n = 0;
+      if (k === 'url') n = r.stats.urlTotal;
+      if (k === 'host') n = r.stats.domains;
+      if (k === 'file') n = r.stats.files;
+      if (k === 'pack') n = r.packer.hits.length;
+      if (k === 'comp') n = (r.manifest.permissions || []).length;
+      if (k === 'sdk') n = r.sdks.length;
+      if (n) b.appendChild(el('span', 'n', n));
+    }
+    b.onclick = () => { S.tab = k; renderTabs(); renderPanel(); };
+    box.appendChild(b);
+  });
+}
+
+/* SECTION: render root */
+function renderAll() {
+  renderTabs(); renderQuick(); renderPanel();
+}
+function renderQuick() {
+  const box = clear($('quick'));
+  const r = rep();
+  if (!r || r.error) { $('quickcard').classList.add('hide'); return; }
+  $('quickcard').classList.remove('hide');
+  const M = r.manifest;
+  const rows = [
+    ['包名', M.package || '（未读出）'],
+    ['版本', (M.versionName || '-') + '  (code ' + (M.versionCode ?? '-') + ')'],
+    ['SDK 区间', (M.minSdk ?? '-') + ' → ' + (M.targetSdk ?? '-')],
+    ['可打开页面链接', r.stats.urlPage + ' 条'],
+    ['全部链接', r.stats.urlTotal + ' 条 / ' + r.stats.domains + ' 域名'],
+    ['加固判定', r.packer.hits.length ? r.packer.hits[0].v : '未命中已知壳'],
+    ['文件数', r.stats.files],
+    ['解析耗时', r.ms + ' ms']
+  ];
+  rows.forEach(([k, v]) => {
+    const d = el('div'); d.appendChild(el('div', 'k', k)); d.appendChild(el('div', 'v', v));
+    box.appendChild(d);
+  });
+}
+function renderPanel() {
+  const p = clear($('panel'));
+  const r = rep();
+  if (!r) { p.appendChild(el('div', 'empty', '还没有解析任何文件 —— 把 APK 拖到左上角，或点右上角“选择 APK 文件”。')); return; }
+  if (r.error) {
+    const d = el('div', 'pad');
+    d.appendChild(el('div', 'risk', '解析失败：' + r.error));
+    d.appendChild(el('div', 'note', '确认这是完整下载的 APK（ZIP 结构未被截断）。如果扩展名是 .xapk/.apks，请改上传包内的 .apk。'));
+    p.appendChild(d); return;
+  }
+  const fn = { ov: panelOverview, url: panelUrls, host: panelHosts, file: panelFiles, stat: panelStats, pack: panelPacker, comp: panelComp, sdk: panelSdk, xml: panelXml };
+  (fn[S.tab] || panelOverview)(p, r);
+}
+
+/* SECTION: panel overview */
+function kvGrid(list) {
+  const g = el('div', 'kv');
+  list.forEach(([k, v, big, copyable]) => {
+    const d = el('div');
+    d.appendChild(el('div', 'k', k));
+    const vv = el('div', 'v' + (big ? ' big' : ''), v === null || v === undefined || v === '' ? '—' : v);
+    if (copyable && v) {
+      const c = el('span', 'copy', '复制');
+      c.onclick = () => copyText(String(v), k);
+      vv.appendChild(c);
+    }
+    d.appendChild(vv);
+    g.appendChild(d);
+  });
+  return g;
+}
+function truthy(v) {
+  if (v === undefined || v === null || v === '') return '—';
+  return (v === true || String(v) === 'true') ? '是' : ((v === false || String(v) === 'false') ? '否' : v);
+}
+function panelOverview(p, r) {
+  const M = r.manifest;
+  const wrap = el('div');
+  wrap.appendChild(el('h3', null, '')).remove();
+  const sec1 = el('div'); sec1.className = 'pad'; sec1.style.paddingBottom = '0';
+  sec1.appendChild(el('div', 'sub', '基本信息'));
+  wrap.appendChild(sec1);
+  wrap.appendChild(kvGrid([
+    ['应用包名 package', M.package, true, true],
+    ['版本名 versionName', M.versionName, true],
+    ['版本号 versionCode', M.versionCode],
+    ['minSdk / targetSdk', (M.minSdk ?? '-') + ' / ' + (M.targetSdk ?? '-')],
+    ['compileSdk', M.compileSdk],
+    ['应用标签（清单索引）', M.appLabel],
+    ['Application 类', M.appName, false, true],
+    ['入口 Activity（推测）', (M.launchGuess || []).slice(0, 3).join('\n') || '—'],
+    ['安装包体积', fmt(r.file.size), false, true],
+    ['内部文件合计（解压后）', fmt(r.stats.uncompressed) + '（打包后 ' + fmt(r.stats.compressed) + '，' + r.stats.ratio + '）'],
+    ['文件条目数', r.stats.files + ' 文件 / ' + r.stats.dirs + ' 目录'],
+    ['DEX / SO 数量', r.dex.length + ' 个 dex / ' + (r.stats.abi || []).reduce((s, a) => s + a.n, 0) + ' 个 so'],
+    ['签名方案', ['v1' + (r.cert.v1 ? '' : '×'), ...r.cert.schemes].filter((x, i, a) => x.indexOf('×') < 0 ? true : false).join(' + ').replace('v1×', '') || '无签名'],
+    ['SHA-256', r.file.sha256, false, true],
+    ['解析耗时', r.ms + ' ms（其中哈希 ' + r.file.shaMs + ' ms）'],
+    ['debuggable / allowBackup', truthy(M.debuggable) + ' / ' + truthy(M.allowBackup)],
+    ['明文流量 cleartext', truthy(M.usesCleartext)],
+    ['清单元素总数', M.elementCount]
+  ]));
+
+  const c2 = el('div', 'pad'); c2.style.paddingBottom = '0';
+  c2.appendChild(el('div', 'sub', '签名证书'));
+  wrap.appendChild(c2);
+  const certBox = el('div', 'pad'); certBox.style.paddingTop = '6px';
+  if (!r.cert.certs.length && !r.cert.schemes.length) certBox.appendChild(el('div', 'note', '未发现 v1/v2/v3 签名块：可能是未签名包，或签名信息位于本工具未覆盖的扩展区。'));
+  r.cert.schemes.forEach((s) => certBox.appendChild(el('span', 'pill', 'APK Signature Scheme ' + s)));
+  r.cert.certs.forEach((c) => {
+    const b = el('div'); b.style.marginTop = '6px';
+    b.appendChild(el('div', 'mono', c.file));
+    const t = el('div', 'note', '证书主体/颁发者：' + (c.names.length ? c.names.join('  ‹  ') : '（未能解析出 CN）'));
+    b.appendChild(t);
+    if (c.times.length) b.appendChild(el('div', 'note', '有效期时间点：' + c.times.join(' → ')));
+    certBox.appendChild(b);
+  });
+  wrap.appendChild(certBox);
+
+  const c3 = el('div', 'pad'); c3.style.paddingBottom = '0';
+  c3.appendChild(el('div', 'sub', '清单风险项'));
+  wrap.appendChild(c3);
+  const rb = el('div', 'pad'); rb.style.paddingTop = '6px';
+  (M.risk || []).forEach((x) => rb.appendChild(el('div', 'risk', x)));
+  wrap.appendChild(rb);
+
+  if ((r.warnings || []).length) {
+    const wn = el('div', 'pad');
+    wn.appendChild(el('div', 'sub', '解析提示'));
+    r.warnings.forEach((w) => wn.appendChild(el('div', 'sig no', w)));
+    wrap.appendChild(wn);
+  }
+  p.appendChild(wrap);
+}
+
+/* SECTION: panel urls */
+function tagCls(t) {
+  return { '疑似页面': 'page', '接口': 'api', '明文HTTP': 'plain', '含敏感参数': 'bad', '第三方唤起': 'deep', '下载直链': 'dl', 'WebSocket': 'ws', '静态资源': 'res', '参数占位': 'hint', '本地/协议调用': 'hint' }[t] || '';
+}
+const FILTERS = [
+  ['all', '全部'], ['page', '疑似可打开页面'], ['api', '接口'], ['res', '静态资源'],
+  ['plain', '明文 HTTP'], ['internal', '内网/IP'], ['ws', 'WebSocket'], ['deep', '第三方唤起'],
+  ['dl', '下载直链'], ['secret', '含敏感参数'], ['domain', '仅裸域名'], ['url', '仅带协议']
+];
+function matchFilter(u, k) {
+  if (k === 'all') return true;
+  if (k === 'domain') return u.kind === 'domain';
+  if (k === 'url') return u.kind === 'url';
+  if (k === 'internal') return (u.host && (/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)/.test(u.host) || u.host === 'localhost'));
+  return u.tags.indexOf({ page: '疑似页面', api: '接口', res: '静态资源', plain: '明文HTTP', ws: 'WebSocket', deep: '第三方唤起', dl: '下载直链', secret: '含敏感参数' }[k]) >= 0;
+}
+function filtered(r) {
+  const s = S.fq.trim().toLowerCase();
+  return r.urls.list.filter((u) => matchFilter(u, S.ftag) && (!s || u.url.toLowerCase().includes(s) || u.host.includes(s) || u.files.join(' ').toLowerCase().includes(s)));
+}
+function urlRow(u) {
+  const row = el('div', 'urow');
+  const body = el('div', 'u');
+  const scheme = u.url.match(/^([a-zA-Z][a-zA-Z0-9+.\-]*):\/\/([^\/?#]*)/);
+  if (scheme) {
+    body.appendChild(el('span', 'host', scheme[0]));
+    body.appendChild(document.createTextNode(u.url.slice(scheme[0].length)));
+  } else body.appendChild(document.createTextNode(u.url));
+  const open = document.createElement('a');
+  open.textContent = ' 打开';
+  open.href = u.url; open.target = '_blank'; open.rel = 'noreferrer noopener';
+  if (/^https?:\/\//i.test(u.url)) body.appendChild(open);
+  row.appendChild(body);
+  u.tags.forEach((t) => body.appendChild(el('span', 'tag ' + tagCls(t), t)));
+  const m = el('div', 'm');
+  m.appendChild(el('div', null, '×' + u.count));
+  m.appendChild(el('div', 'src', u.files.join('、')));
+  const cp = el('span', 'copy', '复制'); cp.style.display = 'block';
+  cp.onclick = () => copyText(u.url, '链接');
+  m.appendChild(cp);
+  row.appendChild(m);
+  return row;
+}
+function panelUrls(p, r) {
+  const bar = el('div', 'filt');
+  const inp = el('input');
+  inp.type = 'search'; inp.placeholder = '搜索链接 / 域名 / 来源文件，如 .html、api、assets';
+  inp.value = S.fq;
+  inp.oninput = () => { S.fq = inp.value; S.flimit = 400; renderUrlBody(r); };
+  bar.appendChild(inp);
+  FILTERS.forEach(([k, label]) => {
+    const n = r.urls.list.filter((u) => matchFilter(u, k)).length;
+    if (!n && k !== 'all') return;
+    const c = el('button', 'chip' + (S.ftag === k ? ' act' : ''));
+    c.appendChild(document.createTextNode(label));
+    c.appendChild(el('span', 'c', n));
+    c.onclick = () => { S.ftag = k; S.flimit = 400; panelUrls(clear($('panel')), r); };
+    bar.appendChild(c);
+  });
+  const body = el('div');
+  bar.appendChild(body);
+  p.appendChild(bar);
+  const listBox = el('div', 'urllist'); listBox.id = 'urllist';
+  const actions = el('div', 'filt');
+  const bAll = el('button', 'btn sm pri', '复制当前结果');
+  bAll.onclick = () => copyText(filtered(r).map((u) => u.url).join('\n'), filtered(r).length + ' 条链接');
+  const bXls = el('button', 'btn sm', '导出 Excel');
+  bXls.title = '把当前筛选结果导出成 .xlsx，可直接用 Excel / WPS 打开';
+  const bCsv = el('button', 'btn sm', '导出 CSV');
+  const bTxt = el('button', 'btn sm', '导出 TXT');
+  const bPg = el('button', 'btn sm', '仅导出可打开页面');
+  const base = (cur() ? cur().name.replace(/\.[^.]+$/, '') : 'apk');
+  bXls.onclick = () => exportUrlXlsx(r, filtered(r), '-链接清单');
+  bCsv.onclick = () => exportCsvLinks(r, filtered(r), '-链接清单');
+  bTxt.onclick = () => exportTxt(r, filtered(r).map((u) => ({ url: u.url + '\t×' + u.count + '\t' + u.tags.join(',') + '\t' + u.files.join('|') })), '-链接');
+  bPg.onclick = () => download(base + '-页面链接.txt', r.urls.list.filter((u) => u.tags.indexOf('疑似页面') >= 0).map((u) => u.url).join('\r\n'));
+  actions.appendChild(bAll); actions.appendChild(bXls); actions.appendChild(bCsv); actions.appendChild(bTxt); actions.appendChild(bPg);
+  actions.appendChild(el('span', 'note', '导出的是“当前筛选结果”；×N 为全包出现次数'));
+  p.appendChild(actions);
+  p.appendChild(listBox);
+  renderUrlBody(r);
+}
+function renderUrlBody(r) {
+  const box = $('urllist'); if (!box) return;
+  clear(box);
+  const list = filtered(r);
+  if (!list.length) { box.appendChild(el('div', 'empty', '没有符合条件的链接。共 ' + r.urls.list.length + ' 条，试试清空搜索或换过滤条件。')); return; }
+  list.slice(0, S.flimit).forEach((u) => box.appendChild(urlRow(u)));
+  if (list.length > S.flimit) {
+    const more = el('div', 'empty');
+    const b = el('button', 'btn sm', '继续加载 ' + Math.min(400, list.length - S.flimit) + ' 条（已显示 ' + S.flimit + ' / ' + list.length + '）');
+    b.onclick = () => { S.flimit += 400; renderUrlBody(r); };
+    more.appendChild(b);
+    box.appendChild(more);
+  }
+}
+
+/* SECTION: panel hosts */
+function panelHosts(p, r) {
+  const w = el('div', 'tw');
+  const t = document.createElement('table');
+  const hd = document.createElement('tr');
+  ['域名 / 主机', '出现次数', '链接数', '标记'].forEach((h, i) => { const th = el('th', i === 1 || i === 2 ? 'num' : null, h); hd.appendChild(th); });
+  t.appendChild(hd);
+  r.urls.hosts.forEach((h) => {
+    const tr = document.createElement('tr');
+    const c1 = el('td', 'name');
+    c1.appendChild(document.createTextNode(h.host));
+    const a = document.createElement('a'); a.textContent = ' 打开'; a.href = 'http://' + h.host; a.target = '_blank'; a.rel = 'noreferrer noopener';
+    if (!h.ip) c1.appendChild(a);
+    const cp = el('span', 'copy', '复制'); cp.onclick = () => copyText(h.host, '域名'); c1.appendChild(cp);
+    tr.appendChild(c1);
+    tr.appendChild(el('td', 'num', h.count));
+    tr.appendChild(el('td', 'num', h.urls));
+    const c4 = el('td');
+    if (h.internal) c4.appendChild(el('span', 'tag ip', '内网/回环'));
+    if (h.ip) c4.appendChild(el('span', 'tag ip', 'IP 直连'));
+    if (h.plain) c4.appendChild(el('span', 'tag plain', '含明文 HTTP'));
+    (h.tags || []).slice(0, 6).forEach((x) => c4.appendChild(el('span', 'tag ' + tagCls(x), x)));
+    tr.appendChild(c4);
+    t.appendChild(tr);
+  });
+  w.appendChild(t);
+  p.appendChild(w);
+  p.appendChild(el('div', 'pad note', '共 ' + r.urls.hosts.length + ' 个主机。内网/回环地址说明包里残留了调试环境；IP 直连通常意味着绕过了域名解析，常见于灰产包或内置镜像源。'));
+}
+
+/* SECTION: panel files */
+function panelFiles(p, r) {
+  const bar = el('div', 'filt');
+  const inp = el('input');
+  inp.type = 'search'; inp.placeholder = '搜索文件名，如 .so、assets、META-INF';
+  inp.value = S.fileq;
+  inp.oninput = () => { S.fileq = inp.value; renderFileBody(r); };
+  bar.appendChild(inp);
+  const cats = [['all', '全部 ' + r.stats.files]].concat(r.stats.byCat.map((c) => [c.k, c.k + ' ' + c.n]));
+  cats.forEach(([k, label]) => {
+    const c = el('button', 'chip' + (S.filecat === k ? ' act' : ''));
+    c.textContent = label;
+    c.onclick = () => { S.filecat = k; panelFiles(clear($('panel')), r); };
+    bar.appendChild(c);
+  });
+  p.appendChild(bar);
+  const w = el('div', 'tw'); w.id = 'filetbl';
+  p.appendChild(w);
+  renderFileBody(r);
+}
+function renderFileBody(r) {
+  const w = $('filetbl'); if (!w) return;
+  clear(w);
+  const s = S.fileq.trim().toLowerCase();
+  const list = r.entries.filter((e) => (S.filecat === 'all' || e.cat === S.filecat) && (!s || e.name.toLowerCase().includes(s)));
+  const t = document.createElement('table');
+  const hd = document.createElement('tr');
+  [['文件名', null], ['分类', null], ['原始', 'num'], ['打包', 'num'], ['压缩', null], ['熵', 'num'], ['时间', null], ['备注', null]]
+    .forEach(([h, c]) => hd.appendChild(el('th', c, h)));
+  t.appendChild(hd);
+  list.slice(0, 1200).forEach((e) => {
+    const tr = document.createElement('tr');
+    const nm = el('td', 'name', e.name);
+    const cp = el('span', 'copy', '复制路径'); cp.onclick = () => copyText(e.name, '路径'); nm.appendChild(cp);
+    tr.appendChild(nm);
+    tr.appendChild(el('td', null, e.cat));
+    tr.appendChild(el('td', 'num', fmt(e.u)));
+    tr.appendChild(el('td', 'num', fmt(e.c)));
+    tr.appendChild(el('td', 'mono', e.m === 0 ? 'stored' : e.m === 8 ? 'deflate' : 'm' + e.m));
+    tr.appendChild(el('td', 'num', e.ent ? e.ent.toFixed(2) : '—'));
+    tr.appendChild(el('td', 'mono mut', e.time || ''));
+    const rb = el('td', 'mut', e.enc ? 'ZIP 加密' : (e.err || ''));
+    tr.appendChild(rb);
+    t.appendChild(tr);
+  });
+  const wrap = el('div');
+  wrap.appendChild(t);
+  w.appendChild(wrap);
+  if (list.length > 1200) w.appendChild(el('div', 'empty', '共 ' + list.length + ' 条，仅显示前 1200 条，请用搜索缩小范围。'));
+  if (r.stats.skippedN) w.appendChild(el('div', 'pad note', '有 ' + r.stats.skippedN + ' 个大文件未做内容扫描（不参与链接提取）：' + r.stats.skipped.slice(0, 6).join('、') + (r.stats.skippedN > 6 ? ' 等' : '')));
+}
+
+/* SECTION: panel stats */
+function barRows(rows, max, fn) {
+  const box = el('div', 'bars');
+  const mx = Math.max.apply(null, rows.map(fn).concat([1]));
+  rows.forEach((row) => {
+    const d = el('div', 'brow');
+    d.appendChild(el('div', 'lb', row.k)).title = row.k;
+    const tr = el('div', 'tr');
+    const i = document.createElement('i');
+    i.style.width = Math.max(2, (100 * fn(row) / mx)) + '%';
+    tr.appendChild(i);
+    d.appendChild(tr);
+    d.appendChild(el('div', 'vl', max ? fmt(fn(row)) : fn(row) + ''));
+    box.appendChild(d);
+  });
+  return box;
+}
+function panelStats(p, r) {
+  const wrap = el('div', 'pad');
+  const g = el('div', 'cols');
+
+  const c1 = el('div', 'card'); c1.appendChild(el('h3', null, '体积占比（按分类，解压后）'));
+  const b1 = el('div', 'pad'); b1.appendChild(barRows(r.stats.byCat, true, (x) => x.u));
+  const d1 = el('div', 'note'); d1.appendChild(document.createTextNode('条数：' + r.stats.byCat.map((x) => x.k + ' ' + x.n).join(' · ')));
+  b1.appendChild(d1); c1.appendChild(b1); g.appendChild(c1);
+
+  const c2 = el('div', 'card'); c2.appendChild(el('h3', null, 'ABI 原生库分布'));
+  const b2 = el('div', 'pad');
+  if (!r.stats.abi.length) b2.appendChild(el('div', 'note', '该包不含 lib/ 原生库（纯 Java/Kotlin 包）。'));
+  else b2.appendChild(barRows(r.stats.abi, true, (x) => x.u));
+  c2.appendChild(b2); g.appendChild(c2);
+
+  const c3 = el('div', 'card'); c3.appendChild(el('h3', null, '扩展名数量 TOP'));
+  const b3 = el('div', 'pad'); b3.appendChild(barRows(r.stats.byExt.slice(0, 14), false, (x) => x.n));
+  c3.appendChild(b3); g.appendChild(c3);
+
+  wrap.appendChild(g);
+
+  const h2 = el('h3', null, '最大的 20 个文件'); h2.style.padding = '9px 0 4px';
+  wrap.appendChild(h2);
+  const tw = el('div', 'tw');
+  const t = document.createElement('table');
+  const hd = document.createElement('tr');
+  [['文件', null], ['原始', 'num'], ['打包', 'num'], ['压缩率', 'num'], ['熵', 'num']].forEach(([h, c]) => hd.appendChild(el('th', c, h)));
+  t.appendChild(hd);
+  r.stats.top.forEach((e) => {
+    const tr = document.createElement('tr');
+    tr.appendChild(el('td', 'name', e.name));
+    tr.appendChild(el('td', 'num', fmt(e.u)));
+    tr.appendChild(el('td', 'num', fmt(e.c)));
+    tr.appendChild(el('td', 'num', e.u ? (100 * e.c / e.u).toFixed(0) + '%' : '-'));
+    tr.appendChild(el('td', 'num', e.ent ? e.ent.toFixed(2) : '—'));
+    t.appendChild(tr);
+  });
+  tw.appendChild(t); wrap.appendChild(tw);
+
+  const h3 = el('h3', null, '汇总数字'); h3.style.padding = '12px 0 4px';
+  wrap.appendChild(h3);
+  wrap.appendChild(kvGrid([
+    ['文件条目', r.stats.files], ['目录条目', r.stats.dirs],
+    ['ZIP 声明条目', r.zip.declared + (r.zip.truncated ? '（实际读取更少，可能截断）' : '')],
+    ['ZIP64', r.zip.zip64 ? '是' : '否'],
+    ['APK 签名块', r.zip.sigBlockPresent ? '存在（' + (r.cert.schemes.join('+') || '未知方案') + '）' : '不存在'],
+    ['加密条目', r.stats.encEntries],
+    ['已扫描内容', r.stats.scannedFiles + ' 个 / ' + fmt(r.stats.scannedBytes)],
+    ['跳过内容扫描', r.stats.skippedN],
+    ['提取链接总数', r.stats.urlTotal],
+    ['带协议链接', r.stats.urlSchemed],
+    ['疑似可打开页面', r.stats.urlPage],
+    ['明文 HTTP 链接', r.stats.urlPlain],
+    ['内网/回环链接', r.stats.urlInternal],
+    ['独立主机数', r.stats.domains]
+  ]));
+
+  const h4 = el('h3', null, '链接来源文件 TOP'); h4.style.padding = '12px 0 4px';
+  wrap.appendChild(h4);
+  const tw2 = el('div', 'tw');
+  const t2 = document.createElement('table');
+  const hd2 = document.createElement('tr');
+  [['文件', null], ['含链接数', 'num']].forEach(([h, c]) => hd2.appendChild(el('th', c, h)));
+  t2.appendChild(hd2);
+  r.urls.files.slice(0, 40).forEach((f) => {
+    const tr = document.createElement('tr');
+    tr.appendChild(el('td', 'name', f.file));
+    tr.appendChild(el('td', 'num', f.n));
+    t2.appendChild(tr);
+  });
+  tw2.appendChild(t2); wrap.appendChild(tw2);
+  p.appendChild(wrap);
+}
+
+/* SECTION: panel packer */
+function panelPacker(p, r) {
+  const w = el('div', 'pad');
+  const totalCls = r.dex.reduce((s, d) => s + d.classes, 0);
+  const head = el('div');
+  if (r.packer.hits.length) {
+    r.packer.hits.forEach((h) => {
+      const d = el('div', 'hit');
+      d.appendChild(el('div', 't', '命中：' + h.v + '（' + h.score + ' 个证据）'));
+      const ev = el('div');
+      h.evidence.forEach((x) => ev.appendChild(el('span', 'pill', x)));
+      d.appendChild(ev);
+      head.appendChild(d);
+    });
+  } else {
+    head.appendChild(el('div', 'sig no', '未命中内置加固厂商特征库（当前收录 ' + E.PACKERS.length + ' 家）。这不等于没加固 —— 自研壳、新壳不会出现在特征表里，请结合下面的结构信号判断。'));
+  }
+  w.appendChild(head);
+  w.appendChild(el('h3', null, '结构信号'));
+  w.style.paddingBottom = '0';
+  const sg = el('div');
+  r.packer.signals.forEach((s) => sg.appendChild(el('div', 'sig', s)));
+  w.appendChild(sg);
+  w.appendChild(el('h3', null, 'DEX 代码结构'));
+  const tw = el('div', 'tw'); tw.style.border = '1px solid var(--line)'; tw.style.borderRadius = '8px';
+  const t = document.createElement('table');
+  const hd = document.createElement('tr');
+  [['DEX', null], ['版本', null], ['类定义数', 'num'], ['类型引用', 'num'], ['字符串', 'num'], ['方法引用', 'num'], ['体积', 'num'], ['熵', 'num'], ['判定', null]].forEach(([h, c]) => hd.appendChild(el('th', c, h)));
+  t.appendChild(hd);
+  r.dex.forEach((d) => {
+    const tr = document.createElement('tr');
+    tr.appendChild(el('td', 'name', d.name));
+    tr.appendChild(el('td', 'mono', d.version || '—'));
+    tr.appendChild(el('td', 'num', d.classes));
+    tr.appendChild(el('td', 'num', d.types ?? '—'));
+    tr.appendChild(el('td', 'num', d.strings ?? '—'));
+    tr.appendChild(el('td', 'num', d.methods ?? '—'));
+    tr.appendChild(el('td', 'num', fmt(d.size)));
+    tr.appendChild(el('td', 'num', d.entropy ? d.entropy.toFixed(2) : '—'));
+    tr.appendChild(el('td', null, d.invalid ? '结构非法 / 疑似加密' : '正常'));
+    t.appendChild(tr);
+  });
+  tw.appendChild(t); w.appendChild(tw);
+  w.appendChild(el('div', 'note', '全包可枚举类定义 ' + totalCls + ' 个。' + (totalCls > 200 ? '类数量正常，代码明文可读，加固概率低。' : totalCls > 0 ? '类数量偏少，可能只保留了壳的入口类，真实代码被抽取到 assets / 加密数据中。' : '读不到任何类定义：要么被壳全量加密，要么这个文件不是标准 APK。')));
+  if (r.dex[0] && (r.dex[0].packages || []).length) {
+    w.appendChild(el('h3', null, '代码包前缀 TOP（取 ' + r.dex[0].name + '）'));
+    const box = el('div');
+    r.dex[0].packages.slice(0, 24).forEach(([pk, n]) => {
+      const pill = el('span', 'pill');
+      pill.appendChild(el('b', null, pk.replace(/\//g, '.')));
+      pill.appendChild(document.createTextNode(' ' + n));
+      box.appendChild(pill);
+    });
+    w.appendChild(box);
+  }
+  p.appendChild(w);
+}
+
+/* SECTION: panel components */
+function panelComp(p, r) {
+  const M = r.manifest;
+  const wrap = el('div', 'pad');
+  wrap.appendChild(el('div', 'sub', '申请权限 ' + (M.permissions || []).length + ' 项'));
+  const pb = el('div');
+  (M.permissions || []).forEach((x) => pb.appendChild(el('span', 'pill', x)));
+  if (!(M.permissions || []).length) pb.appendChild(el('span', 'note', '清单中未见 uses-permission'));
+  wrap.appendChild(pb);
+  const feats = (M.features || []).concat(M.libs || []);
+  if (feats.length) {
+    wrap.appendChild(el('div', 'sub', 'uses-feature / uses-library'));
+    const fb = el('div'); feats.forEach((x) => fb.appendChild(el('span', 'pill', x))); wrap.appendChild(fb);
+  }
+  wrap.appendChild(el('div', 'sub', '组件数量'));
+  const cb = el('div');
+  Object.keys(M.components || {}).forEach((k) => { const pl = el('span', 'pill'); pl.appendChild(el('b', null, k)); pl.appendChild(document.createTextNode(' ' + M.components[k])); cb.appendChild(pl); });
+  cb.appendChild(el('span', 'pill', 'intent-filter ' + (M.intentFilters || 0)));
+  cb.appendChild(el('span', 'pill', 'meta-data ' + (M.metaNames || []).length));
+  wrap.appendChild(cb);
+
+  wrap.appendChild(el('h3', null, 'DeepLink / 自定义协议 / 清单内 URL'));
+  const sb = el('div');
+  if (!(M.schemes || []).length) sb.appendChild(el('div', 'note', '清单中未声明 data scheme。'));
+  (M.schemes || []).forEach((x) => sb.appendChild(el('div', 'mono note', x)));
+  wrap.appendChild(sb);
+
+  wrap.appendChild(el('h3', null, '对外暴露组件（exported=true，共 ' + (M.exportedN || 0) + ' 个）'));
+  const tw = el('div', 'tw'); tw.style.maxHeight = '38vh'; tw.style.border = '1px solid var(--line)'; tw.style.borderRadius = '8px';
+  const t = document.createElement('table');
+  const hd = document.createElement('tr');
+  [['类型', null], ['类名', null], ['权限保护', null]].forEach(([h]) => hd.appendChild(el('th', null, h)));
+  t.appendChild(hd);
+  (M.exported || []).forEach((e) => {
+    const tr = document.createElement('tr');
+    tr.appendChild(el('td', null, e.tag));
+    tr.appendChild(el('td', 'name', e.name));
+    tr.appendChild(e.permission ? el('td', 'mono', e.permission) : el('td', null, ''));
+    if (!e.permission) tr.lastChild.appendChild(el('span', 'tag bad', '无权限保护'));
+    t.appendChild(tr);
+  });
+  tw.appendChild(t); wrap.appendChild(tw);
+
+  if ((M.metaNames || []).length) {
+    wrap.appendChild(el('h3', null, 'meta-data 名称'));
+    const mb = el('div');
+    M.metaNames.slice(0, 120).forEach((x) => mb.appendChild(el('span', 'pill', x)));
+    wrap.appendChild(mb);
+  }
+  p.appendChild(wrap);
+}
+
+/* SECTION: panel sdk */
+function panelSdk(p, r) {
+  const w = el('div', 'pad');
+  if (!r.sdks.length) { w.appendChild(el('div', 'note', '未命中 SDK 特征库（收录 ' + E.SDKS.length + ' 项）。若包被加固，SDK 类名会被加密，识别结果会偏少。')); p.appendChild(w); return; }
+  w.appendChild(el('div', 'note', '命中 ' + r.sdks.length + ' 项，判据是 dex 类路径 / 资源路径 / SO 文件名：'));
+  const tw = el('div', 'tw');
+  const t = document.createElement('table');
+  const hd = document.createElement('tr');
+  [['SDK / 框架', null], ['证据路径', null]].forEach(([h]) => hd.appendChild(el('th', null, h)));
+  t.appendChild(hd);
+  r.sdks.forEach((s) => {
+    const tr = document.createElement('tr');
+    tr.appendChild(el('td', null, s.n));
+    const c = el('td', 'mono mut'); c.style.minWidth = '260px';
+    c.appendChild(document.createTextNode(s.evidence.join('  ')));
+    tr.appendChild(c);
+    t.appendChild(tr);
+  });
+  tw.appendChild(t); w.appendChild(tw);
+  p.appendChild(w);
+}
+
+/* SECTION: panel xml */
+function panelXml(p, r) {
+  const bar = el('div', 'filt');
+  const b1 = el('button', 'btn sm pri', '复制清单 XML');
+  b1.onclick = () => copyText(r.xml || '', 'AndroidManifest');
+  const b2 = el('button', 'btn sm', '下载 AndroidManifest.xml');
+  b2.onclick = () => download('AndroidManifest.xml', r.xml || '', 'text/xml');
+  const b3 = el('button', 'btn sm', '复制全部链接');
+  b3.onclick = () => copyText(r.urls.list.map((u) => u.url).join('\n'), '全部 ' + r.urls.list.length + ' 条链接');
+  const b4 = el('button', 'btn sm warn', '导出 Excel 报告');
+  b4.onclick = () => exportXlsx(r);
+  const b5 = el('button', 'btn sm', '导出 JSON');
+  b5.onclick = () => exportJson(r);
+  bar.appendChild(b1); bar.appendChild(b2); bar.appendChild(b3); bar.appendChild(b4); bar.appendChild(b5);
+  bar.appendChild(el('span', 'note', (r.xml || '').split('\n').length + ' 行'));
+  p.appendChild(bar);
+  const pre = el('pre', 'code', r.xml || '（未能反编译出清单文本，可能被壳加密）');
+  p.appendChild(pre);
+}
+/* SECTION: theme 白天/黑夜 */
+const THEME_KEY = 'apk-analyzer-theme';
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', t === 'light' ? '#f4f6fa' : '#0c1015');
+  try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  const b = $('btnTheme');
+  if (b) b.title = (t === 'light' ? '切换到夜间模式' : '切换到白天模式') + '（快捷键 T）';
+}
+function toggleTheme() {
+  const now = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  applyTheme(now);
+  toast(now === 'light' ? '☀ 已切换到白天模式' : '🌙 已切换到夜间模式');
+}
+applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
+
+/* SECTION: xlsx — 原生 OOXML 生成器（零依赖，单文件离线可用） */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+const TENC = new TextEncoder();
+function zipStore(files) {
+  const chunks = [], central = [];
+  let off = 0;
+  const d = new Date();
+  const dTime = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF;
+  const dDate = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+  files.forEach((f) => {
+    const nm = TENC.encode(f.name), data = f.data, crc = crc32(data);
+    const lh = new Uint8Array(30 + nm.length), d1 = new DataView(lh.buffer);
+    d1.setUint32(0, 0x04034b50, true); d1.setUint16(4, 20, true); d1.setUint16(6, 0x0800, true);
+    d1.setUint16(8, 0, true); d1.setUint16(10, dTime, true); d1.setUint16(12, dDate, true);
+    d1.setUint32(14, crc, true); d1.setUint32(18, data.length, true); d1.setUint32(22, data.length, true);
+    d1.setUint16(26, nm.length, true); d1.setUint16(28, 0, true);
+    lh.set(nm, 30);
+    chunks.push(lh, data);
+    const ch = new Uint8Array(46 + nm.length), d2 = new DataView(ch.buffer);
+    d2.setUint32(0, 0x02014b50, true); d2.setUint16(4, 20, true); d2.setUint16(6, 20, true);
+    d2.setUint16(8, 0x0800, true); d2.setUint16(10, 0, true); d2.setUint16(12, dTime, true); d2.setUint16(14, dDate, true);
+    d2.setUint32(16, crc, true); d2.setUint32(20, data.length, true); d2.setUint32(24, data.length, true);
+    d2.setUint16(28, nm.length, true); d2.setUint32(42, off, true);
+    ch.set(nm, 46);
+    central.push(ch);
+    off += lh.length + data.length;
+  });
+  const cdSize = central.reduce((s, x) => s + x.length, 0);
+  const eocd = new Uint8Array(22), d3 = new DataView(eocd.buffer);
+  d3.setUint32(0, 0x06054b50, true);
+  d3.setUint16(8, files.length, true); d3.setUint16(10, files.length, true);
+  d3.setUint32(12, cdSize, true); d3.setUint32(16, off, true);
+  return new Blob(chunks.concat(central, [eocd]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function xesc(v) {
+  return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+function colRef(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - m) / 26); } return s; }
+/* 单元格支持原始值，或 {v:值, s:样式序号}；样式：0 普通 1 粗体 2 表头 */
+function sheetXml(rows, widths, freeze) {
+  let maxc = 1;
+  rows.forEach((r) => { if (r && r.length > maxc) maxc = r.length; });
+  const cols = (widths && widths.length)
+    ? '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>'
+    : '';
+  let body = '';
+  rows.forEach((row, ri) => {
+    const cells = [];
+    (row || []).forEach((cell, ci) => {
+      let s = 0, val = cell;
+      if (cell && typeof cell === 'object') { val = cell.v; s = cell.s || 0; }
+      if (val === null || val === undefined || val === '') return;
+      const ref = colRef(ci + 1) + (ri + 1);
+      const sa = s ? ' s="' + s + '"' : '';
+      if (typeof val === 'number' && isFinite(val)) cells.push(`<c r="${ref}"${sa}><v>${val}</v></c>`);
+      else cells.push(`<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${xesc(val)}</t></is></c>`);
+    });
+    if (!cells.length) return;
+    body += `<row r="${ri + 1}"${ri === 0 ? ' ht="21" customHeight="1"' : ''}>${cells.join('')}</row>`;
+  });
+  const view = '<sheetViews><sheetView workbookViewId="0">' + (freeze
+    ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>'
+    : '') + '</sheetView></sheetViews>';
+  const af = (freeze && rows.length > 1) ? `<autoFilter ref="A1:${colRef(maxc)}${rows.length}"/>` : '';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + view + cols + '<sheetData>' + body + '</sheetData>' + af + '</worksheet>';
+}
+const XLSX_STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+  + '<fonts count="4">'
+  + '<font><sz val="11"/><color theme="1"/><name val="微软雅黑"/></font>'
+  + '<font><b/><sz val="11"/><color theme="1"/><name val="微软雅黑"/></font>'
+  + '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="微软雅黑"/></font>'
+  + '<font><sz val="10"/><color rgb="FF7A8899"/><name val="微软雅黑"/></font>'
+  + '</fonts>'
+  + '<fills count="3">'
+  + '<fill><patternFill patternType="none"/></fill>'
+  + '<fill><patternFill patternType="gray125"/></fill>'
+  + '<fill><patternFill patternType="solid"><fgColor rgb="FF1B6E5B"/><bgColor indexed="64"/></patternFill></fill>'
+  + '</fills>'
+  + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+  + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+  + '<cellXfs count="4">'
+  + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+  + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+  + '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+  + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+  + '</cellXfs>'
+  + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+  + '</styleSheet>';
+function makeXlsx(sheets) {
+  const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+    + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    + sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+    + '</Types>';
+  const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+    + '</Relationships>';
+  const wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    + '<sheets>' + sheets.map((s, i) => `<sheet name="${xesc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>'
+    + '</workbook>';
+  const wbr = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+    + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
+    + '</Relationships>';
+  const files = [
+    { name: '[Content_Types].xml', text: ct },
+    { name: '_rels/.rels', text: rels },
+    { name: 'xl/workbook.xml', text: wb },
+    { name: 'xl/_rels/workbook.xml.rels', text: wbr },
+    { name: 'xl/styles.xml', text: XLSX_STYLES }
+  ];
+  sheets.forEach((s, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, text: sheetXml(s.rows, s.widths, s.freeze !== false) }));
+  return zipStore(files.map((f) => ({ name: f.name, data: TENC.encode(f.text) })));
+}
+function downloadBlob(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+/* SECTION: report → 工作表数据 */
+function baseName() { const c = cur(); return c ? c.name.replace(/\.[^.]+$/, '') : 'apk'; }
+function buildSheets(r) {
+  const M = r.manifest || {}, st = r.stats || {}, f = r.file || {};
+  const sheets = [];
+  const H = (arr) => arr.map((v) => ({ v: v, s: 2 }));
+
+  /* 1 概览 */
+  const ov = [H(['检查项', '结果'])];
+  const add = (k, v) => ov.push([{ v: k, s: 1 }, (v === null || v === undefined || v === '') ? '' : v]);
+  const certNames = (r.cert && r.cert.certs || []).map((c) => c.names && c.names.length ? c.names.join(' / ') : '（未解析出 CN）');
+  add('文件名', f.name);
+  add('安装包体积', fmt(f.size) + '（' + (f.size || 0) + ' 字节）');
+  add('SHA-256', f.sha256);
+  add('应用包名', M.package || '（未读出）');
+  add('版本名 versionName', M.versionName || '');
+  add('版本号 versionCode', M.versionCode === undefined ? '' : M.versionCode);
+  add('minSdk / targetSdk', (M.minSdk === undefined || M.minSdk === null ? '-' : M.minSdk) + ' / ' + (M.targetSdk === undefined || M.targetSdk === null ? '-' : M.targetSdk));
+  add('compileSdk', M.compileSdk || '');
+  add('应用标签', M.appLabel || '');
+  add('Application 类', M.appName || '');
+  add('入口 Activity（推测）', (M.launchGuess || []).slice(0, 3).join('  |  '));
+  add('debuggable', truthy(M.debuggable));
+  add('allowBackup', truthy(M.allowBackup));
+  add('明文流量 cleartext', truthy(M.usesCleartext));
+  add('加固判定', (r.packer.hits.length ? r.packer.hits.map((h) => h.v).join(' / ') : '未命中已知壳（不代表未加固）'));
+  add('签名方案', (r.cert.schemes && r.cert.schemes.length ? 'v' + r.cert.schemes.join(' + v') : '未发现 v2/v3，可能仅 v1 或未签名'));
+  add('签名证书主体', certNames.join('  ;;  '));
+  add('文件条目数', st.files + ' 文件 / ' + st.dirs + ' 目录');
+  add('解压后合计', fmt(st.uncompressed) + '（压缩存储 ' + fmt(st.compressed) + '，压缩率 ' + (st.ratio || '-') + '）');
+  add('DEX / SO 数量', (r.dex || []).length + ' 个 dex / ' + (st.abi || []).reduce((s, a) => s + a.n, 0) + ' 个 so');
+  add('链接总数', st.urlTotal);
+  add('带协议链接', st.urlSchemed);
+  add('疑似可打开页面', st.urlPage);
+  add('明文 HTTP 链接', st.urlPlain);
+  add('内网 / 回环链接', st.urlInternal);
+  add('独立域名数', st.domains);
+  add('申请权限数', (M.permissions || []).length);
+  add('对外暴露组件数', (M.exportedN || 0) + '（其中无权限保护 ' + (M.exported || []).filter((x) => !x.permission).length + ' 个）');
+  add('清单元素总数', M.elementCount === undefined ? '' : M.elementCount);
+  add('解析耗时', r.ms + ' ms');
+  add('报告生成时间', new Date().toLocaleString('zh-CN'));
+  add('报告格式', 'APK 拆解分析器 · Excel 报告（9 个工作表）');
+  sheets.push({ name: '概览', rows: ov, widths: [26, 88], freeze: false });
+
+  /* 2 风险与提示 */
+  const rk = [H(['类型', '内容'])];
+  (M.risk || []).forEach((x) => rk.push(['清单风险', x]));
+  (r.warnings || []).forEach((x) => rk.push(['解析提示', x]));
+  if (rk.length === 1) rk.push(['—', '未发现清单级风险项']);
+  sheets.push({ name: '风险与提示', rows: rk, widths: [14, 110] });
+
+  /* 3 链接清单 */
+  const lk = [H(['序号', 'URL / 链接', '协议', '主机', '类型', '出现次数', '标签', '来源文件'])];
+  (r.urls.list || []).forEach((u, i) => lk.push([i + 1, u.url, u.proto || '', u.host || '', u.kind || '', u.count || 1, (u.tags || []).join(' | '), (u.files || []).join(' | ')]));
+  sheets.push({ name: '链接清单', rows: lk, widths: [7, 74, 9, 30, 10, 10, 28, 42] });
+
+  /* 4 域名清单 */
+  const hs = [H(['主机 / 域名', '出现次数', '链接条数', 'IP 直连', '内网/回环', '含明文 HTTP', '标签'])];
+  (r.urls.hosts || []).forEach((h) => hs.push([h.host, h.count, h.urls, h.ip ? '是' : '', h.internal ? '是' : '', h.plain ? '是' : '', (h.tags || []).join(' | ')]));
+  sheets.push({ name: '域名清单', rows: hs, widths: [42, 11, 11, 10, 12, 14, 32] });
+
+  /* 5 文件清单 */
+  const fl = [H(['文件路径', '分类', '原始字节', '可读大小', '打包字节', '压缩方式', '熵值', '修改时间', '备注'])];
+  const entries = r.entries || [];
+  const cap = 20000;
+  entries.slice(0, cap).forEach((e) => {
+    fl.push([e.name, e.cat || '', e.u || 0, fmt(e.u), e.c || 0,
+      e.m === 0 ? 'stored' : e.m === 8 ? 'deflate' : 'm' + e.m,
+      e.ent ? Math.round(e.ent * 100) / 100 : '', e.time || '', e.enc ? 'ZIP 加密' : (e.err || '')]);
+  });
+  if (entries.length > cap) fl.push(['（共 ' + entries.length + ' 条，仅导出前 ' + cap + ' 条）']);
+  sheets.push({ name: '文件清单', rows: fl, widths: [66, 12, 12, 12, 12, 11, 8, 20, 18] });
+
+  /* 6 权限清单 */
+  const pm = [H(['权限声明'])];
+  (M.permissions || []).forEach((p) => pm.push([p]));
+  (M.features || []).forEach((p) => pm.push(['uses-feature ：' + p]));
+  (M.libs || []).forEach((p) => pm.push(['uses-library ：' + p]));
+  if (pm.length === 1) pm.push(['清单中未见 uses-permission']);
+  sheets.push({ name: '权限清单', rows: pm, widths: [86] });
+
+  /* 7 组件清单 */
+  const cp = [H(['组件类型', '完整类名', '权限保护', '是否导出', '风险'])];
+  (M.exported || []).forEach((e) => cp.push([e.tag, e.name, e.permission || '（无）', 'exported=true', e.permission ? '' : '无权限保护，可被外部应用直接拉起']));
+  if (!(M.exported || []).length) cp.push(['—', '未发现 exported=true 对外暴露组件（或清单未被成功解析）', '', '', '']);
+  sheets.push({ name: '组件清单', rows: cp, widths: [12, 72, 46, 14, 40] });
+
+  /* 8 DEX 结构 */
+  const dx = [H(['DEX 文件', '版本', '类定义数', '类型引用', '字符串数', '方法引用', '体积', '熵值', '判定'])];
+  (r.dex || []).forEach((d) => dx.push([d.name, d.version || '', d.classes || 0, d.types == null ? '' : d.types, d.strings == null ? '' : d.strings, d.methods == null ? '' : d.methods, fmt(d.size), d.entropy ? Math.round(d.entropy * 100) / 100 : '', d.invalid ? '结构非法 / 疑似加密' : '正常']));
+  sheets.push({ name: 'DEX 结构', rows: dx, widths: [26, 8, 12, 12, 12, 12, 12, 8, 20] });
+
+  /* 9 SDK 与加固 */
+  const sd = [H(['类型', '名称 / 厂商', '证据 / 说明'])];
+  (r.packer.hits || []).forEach((h) => sd.push(['加固壳', h.v, (h.evidence || []).join('  |  ')]));
+  (r.packer.signals || []).forEach((s) => sd.push(['结构信号', '', s]));
+  (r.sdks || []).forEach((s) => sd.push(['第三方 SDK', s.n, (s.evidence || []).join('  |  ')]));
+  if (sd.length === 1) sd.push(['—', '无命中', '未命中内置特征库']);
+  sheets.push({ name: 'SDK 与加固', rows: sd, widths: [12, 40, 100] });
+  return sheets;
+}
+
+/* SECTION: exports */
+function exportXlsx(r) {
+  if (!r || r.error) return toast('先解析一个 APK');
+  try {
+    const sheets = buildSheets(r);
+    downloadBlob(baseName() + '-分析报告.xlsx', makeXlsx(sheets));
+    toast('已导出 Excel 报告（' + sheets.length + ' 个工作表）');
+  } catch (e) { toast('Excel 导出失败：' + (e.message || e)); }
+}
+function urlSheet(list, title) {
+  const rows = [['序号', 'URL / 链接', '协议', '主机', '类型', '出现次数', '标签', '来源文件'].map((v) => ({ v: v, s: 2 }))];
+  list.forEach((u, i) => rows.push([i + 1, u.url, u.proto || '', u.host || '', u.kind || '', u.count || 1, (u.tags || []).join(' | '), (u.files || []).join(' | ')]));
+  return [{ name: title, rows: rows, widths: [7, 74, 9, 30, 10, 10, 28, 42] }];
+}
+function exportUrlXlsx(r, list, suffix) {
+  try {
+    downloadBlob(baseName() + (suffix || '-链接清单') + '.xlsx', makeXlsx(urlSheet(list, '链接清单')));
+    toast('已导出 Excel：' + list.length + ' 条链接');
+  } catch (e) { toast('导出失败：' + (e.message || e)); }
+}
+function exportCsvLinks(r, list, suffix) {
+  const head = '序号,URL,协议,主机,类型,出现次数,标签,来源文件\n';
+  const body = list.map((u, i) => [i + 1, q(u.url), q(u.proto || ''), q(u.host || ''), q(u.kind || ''), u.count || 1, q((u.tags || []).join('|')), q((u.files || []).join('|'))].join(',')).join('\n');
+  download(baseName() + (suffix || '-链接清单') + '.csv', head + body, 'text/csv');
+}
+function exportTxt(r, list, suffix) {
+  download(baseName() + (suffix || '-链接') + '.txt', list.map((u) => u.url).join('\r\n'));
+}
+function exportJson(r) {
+  const c = JSON.parse(JSON.stringify({
+    file: r.file, zip: r.zip, manifest: Object.assign({}, r.manifest), stats: r.stats,
+    packer: r.packer, sdks: r.sdks, dex: r.dex.map((d) => ({ name: d.name, version: d.version, classes: d.classes, classDefs: d.classDefs, types: d.types, strings: d.strings, size: d.size, entropy: d.entropy, packages: d.packages, invalid: d.invalid })),
+    cert: r.cert, warnings: r.warnings, xml: r.xml,
+    entries: r.entries, urls: r.urls
+  }));
+  if (c.manifest.raw) delete c.manifest.raw;
+  if (c.manifest.strings) c.manifest.strings = c.manifest.strings.length;
+  downloadNoBom((r.file.name || 'apk') + '-报告.json', JSON.stringify(c, null, 2), 'application/json');
+}
+
+/* SECTION: events */
+$('btnPick').onclick = () => $('file').click();
+$('file').onchange = (ev) => { addFiles(ev.target.files); ev.target.value = ''; };
+$('btnTheme').onclick = toggleTheme;
+
+/* 导出报告下拉菜单 */
+const expMenu = $('expMenu');
+const closeMenu = () => expMenu.classList.add('hide');
+$('btnExportAll').onclick = (ev) => {
+  ev.stopPropagation();
+  const r = rep();
+  if (!r) return toast('先解析一个 APK');
+  expMenu.classList.toggle('hide');
+};
+expMenu.onclick = (ev) => {
+  const btn = ev.target.closest('button[data-x]');
+  if (!btn) return;
+  closeMenu();
+  const r = rep();
+  if (!r) return toast('先解析一个 APK');
+  if (r.error) return toast('该文件解析失败，无法导出报告');
+  const kind = btn.getAttribute('data-x');
+  if (kind === 'xlsx') exportXlsx(r);
+  else if (kind === 'csv') exportCsvLinks(r, r.urls.list, '-链接清单');
+  else if (kind === 'json') exportJson(r);
+  else if (kind === 'txt') exportTxt(r, r.urls.list, '-链接');
+};
+document.addEventListener('click', (e) => { if (!e.target.closest('.menu-wrap')) closeMenu(); });
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
+  if (e.key === 't' || e.key === 'T') toggleTheme();
+  else if (e.key === 'e' || e.key === 'E') $('btnExportAll').click();
+  else if (e.key === 'Escape') closeMenu();
+});
+
+const dz = $('drop');
+['dragenter', 'dragover'].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); dz.classList.add('hot'); }));
+['dragleave', 'drop'].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === 'drop' || e.relatedTarget) dz.classList.remove('hot'); }));
+document.addEventListener('drop', (e) => {
+  e.preventDefault(); dz.classList.remove('hot');
+  const fl = e.dataTransfer && e.dataTransfer.files;
+  if (fl && fl.length) addFiles(fl); else toast('没有检测到文件');
+});
+document.addEventListener('dragover', (e) => e.preventDefault());
+
+renderTabs(); renderQuick(); renderPanel(); renderList();
+$('welcome').classList.remove('hide');
+})();
+</script>
+</body>
+</html>
